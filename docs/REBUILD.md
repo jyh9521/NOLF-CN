@@ -16,8 +16,9 @@
 | NOLF Modernizer 1.006 Patch 4 | 上游发布包,提供 `lithtech.exe`、`Custom/MODERNIZER.REZ` 等 |
 | Visual Studio Build Tools | 需勾选 **MSVC v142(VS2019)** 与 x86 工具链 |
 | Python 3 | 供 `tools/` 下的脚本使用 |
-| `LithRez.exe` | NOLF SDK 里的封包工具,也随 Modernizer 源码树分发 |
-| .NET SDK(可选) | 只有重编按键编辑器时才需要 |
+| `LithRez.exe` | NOLF SDK 里的封包工具,也随 Modernizer 源码树分发。**只有构建发布包时要用**,玩家运行小工具不需要 |
+
+编小工具**不需要 .NET SDK** —— 用的是 Windows 自带的 csc.exe,见第 6 节。
 
 **为什么必须是 v142**:项目按 v142 编写,上游 CI 也用它。VS2026 生成工具默认
 只装 v145,用它编 2000 年的 LithTech 代码会有大量诊断。安装方式:
@@ -157,14 +158,15 @@ tools\build_release_package.cmd "C:\Games\NOLF"
 它做的事:从你本地的 REZ 取出 CRES → 把 `translations/NOLF_en_zh.tsv` 的中文
 写进字符串资源 → 编译代理 CShell → 换回 REZ → 合并候选列表布局。
 
-也可以用玩家版工具(不需要 Python):
+**玩家改译文不走这条路。** 发布包里的 `NOLF_CN_Toolkit.exe`(第 6 节)自己
+就能改译文并写回封包,不需要 Python,也不需要 `LithRez.exe`。
+
+`tools\build_text_packer.cmd` 编出的 `NOLF_CN_TextPacker.exe` 是它的命令行
+前身,现在只作为脚本化批处理的备用途径保留:
 
 ```bat
 tools\build_text_packer.cmd
 ```
-
-产出 `NOLF_CN_TextPacker.exe`,和 `LithRez.exe`、`NOLF_en_zh.tsv` 一起放进
-游戏根目录双击即可。
 
 ---
 
@@ -186,8 +188,9 @@ tools\build_text_packer.cmd
 
 ## 6. 三合一小工具
 
-`src/toolkit/` 下的 7 个 C# 文件,编出《无人永生》汉化小工具 —— 文本翻译、
-游戏字体、按键设置三个页签。它取代了原来的两个独立程序。
+`src/toolkit/` 下的 10 个 C# 文件,编出《无人永生》汉化小工具 —— 文本翻译、
+游戏字体、按键设置三个页签。它取代了原来的两个独立程序
+(`NOLF_CN_TextPacker.exe` 与按键编辑器)。
 
 ```bat
 tools\build_toolkit.cmd "C:\Games\NOLF"

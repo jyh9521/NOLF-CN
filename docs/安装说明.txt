@@ -1,0 +1,29 @@
+# 《无人永生》简体中文正式补丁（完整 Modernizer 版）
+
+## 安装
+
+1. 解压本文件夹内的全部内容。
+2. 将全部文件和文件夹复制到《无人永生》游戏根目录（即与 `lithtech.exe` 同级的目录）。
+3. 出现同名文件时选择“合并并替换”。不能只复制中文 REZ；本补丁依赖随包附带的完整 NOLF Modernizer Patch 4 运行时。
+4. 从游戏根目录启动以下任一程序：
+   - `NOLF Chinese - 1080p Windowed Fullscreen Auto HD.exe`：内部渲染固定 1920×1080，以窗口化全屏显示，适合性能优先；包含已经实机验证的装备候选列表修正。
+   - `NOLF Chinese - Native Resolution Windowed Fullscreen Auto HD.exe`：内部渲染按当前物理屏幕分辨率与实际屏幕比例设置，并以无边框窗口铺满屏幕；适用于 16:10、16:9 和超宽屏。画面更清晰，但 4K 下中文界面性能会较低。
+
+两个启动器都会自动检测游戏根目录内的高清纹理包：检测到 X4 时加载 X4，检测到 X2 时加载 X2，否则按原版纹理启动。
+
+## 本包内容
+
+- 完整 NOLF Modernizer Patch 4 运行时：`lithtech.exe`、`d3d.ren`、`D3DIM700.DLL`、`SDL2.dll`、`defctrls.cfg`、`Custom/MODERNIZER.REZ` 等。
+- 简体中文 GDI 代理：`dinput.dll`、`Custom/NOLF_CN_GDI.REZ`、1080p 专用的 `Custom/NOLF_CN_LAYOUT_1080P.REZ`、`NOLF_CN` 内的字体与壳文件。
+
+如果启动时报 `Invalid shell DLL version for cshell.dll`，说明 Modernizer 运行时没有完整覆盖；请重新执行本说明第 2 步。
+
+## 已知问题
+
+- 原生分辨率启动器在 4K 等高分辨率下，武器、工具和改装选择页的下方候选列表仍可能不显示。1080p 正式启动器已通过独立布局覆盖修正此问题。
+
+- **个别场景严重掉帧（与本汉化补丁无关）**：某些地点帧数会掉一半，走开就恢复，转身背对也会恢复。这是 LithTech 引擎在 64 位 Windows 上的老问题——引擎施加动态光时会重新计算并上传光照贴图，这条路径在现代系统上极慢。同类问题在 AvP 2、Blood 2 等同引擎游戏上都有，RTX 4090 也一样，与显卡好坏无关。
+
+  已验证与汉化无关：用不加载中文 REZ 的英文构建在同一位置测试，掉帧完全一样。移走高清纹理包也没有改善，掉帧时 GPU 占用只有五成左右。
+
+  应急办法：在「选项 → 显示 → 高级」里**关闭“光照贴图”**，帧数立刻恢复，代价是关卡的烘焙光照会变平。也可以试着只关动态光（控制台 `DynamicLightSetting 0`，保留 `LightMap 1`），能保住烘焙光照。
