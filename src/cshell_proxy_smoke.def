@@ -1,0 +1,5 @@
+LIBRARY CSHELL
+EXPORTS
+    GetClientShellFunctions
+    GetClientShellVersion
+    SetInstanceHandle

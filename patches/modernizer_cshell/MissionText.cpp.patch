@@ -1,0 +1,53 @@
+--- a/MissionText.cpp
++++ b/MissionText.cpp
+@@ -42,7 +42,14 @@
+ {
+ 	m_lfDrawData.dwFlags = LTF_DRAW_TIMED | LTF_DRAW_FORMATTED | LTF_TIMED_ALL | LTF_EXTRA_LOCKLAST;
+ 	m_lfDrawData.byJustify = LTF_JUSTIFY_LEFT;
+-    m_lfDrawData.dwFormatWidth      = (uint32)g_pLayoutMgr->GetMissionTextWidth();
++	// MissionTextWidth is a 640x480 layout constant used as BOTH the word-wrap
++	// width and the surface width below. The surface is blitted 1:1 at a
++	// position that Draw() already scales by GetXRatio()/GetYRatio(), and the
++	// height already tracks the font (numLines * m_nLineHeight). Leaving the
++	// width alone gives a box that stays 640x480-sized while the glyphs inside
++	// it are two to four times bigger - so the briefing text wraps after a
++	// couple of characters and runs off the bottom of the surface.
++    m_lfDrawData.dwFormatWidth      = (uint32)g_pInterfaceResMgr->LayoutToPixels(g_pLayoutMgr->GetMissionTextWidth());
+ 	m_lfDrawData.fLetterDelay		= g_pLayoutMgr->GetMissionTextLetterDelay();
+ 	m_lfDrawData.fLineDelay			= g_pLayoutMgr->GetMissionTextLineDelay();
+ 	m_lfDrawData.fLineScrollTime	= g_pLayoutMgr->GetMissionTextLineScrollTime();
+@@ -53,6 +60,18 @@
+ 
+ 	m_pos				= g_pLayoutMgr->GetMissionTextPos();
+ 
++	// Keep the scaled box on screen. Draw() places it at m_pos.x * GetXRatio(),
++	// and on a widescreen display GetXRatio() is LARGER than the GetYRatio()
++	// used for the width above (at 16:9, 6.0 vs 4.5 at 4K), so a generous
++	// layout value could push the right edge off screen and clip the briefing.
++	// The layout file is not in this repo, so clamp rather than assume.
++	{
++		int nLeft  = (int)((float)m_pos.x * g_pInterfaceResMgr->GetXRatio());
++		int nAvail = (int)g_pInterfaceResMgr->GetScreenWidth() - nLeft - 8;
++		if (nAvail > 64 && (int)m_lfDrawData.dwFormatWidth > nAvail)
++			m_lfDrawData.dwFormatWidth = (uint32)nAvail;
++	}
++
+ 	m_nLineHeight		= g_pInterfaceResMgr->GetMsgForeFont()->GetHeight();
+ 	int numLines		= g_pLayoutMgr->GetMissionTextNumLines();
+ 
+@@ -61,6 +80,15 @@
+ 
+ 	m_nCursorPos = (int)m_dwHeight - m_nLineHeight;
+ 
++	// Init() is now also called from CInterfaceMgr::ScreenDimsChanged(), because
++	// both the width above and m_nLineHeight depend on the resolution. Release
++	// the previous surface first - without this the second call would leak it.
++	if (m_hForeSurf)
++	{
++		g_pLTClient->DeleteSurface(m_hForeSurf);
++		m_hForeSurf = LTNULL;
++	}
++
+     m_hForeSurf = g_pLTClient->CreateSurface(m_dwWidth,m_dwHeight);
+ 
+ 	ClearSurface();

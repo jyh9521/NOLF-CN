@@ -1,0 +1,145 @@
+--- a/BaseFolder.cpp
++++ b/BaseFolder.cpp
+@@ -30,6 +30,74 @@
+ LTIntPt		CBaseFolder::m_ArrowBackPos;
+ LTIntPt     CBaseFolder::m_ArrowNextPos;
+ HSURFACE	CBaseFolder::m_hHelpSurf = LTNULL;
++int			CBaseFolder::m_nHelpSurfW = 0;
++int			CBaseFolder::m_nHelpSurfH = 0;
++
++// Row pitch multiplier for menu items. Live-tunable from the console:
++//     MenuRowScale 0.6
++// The folder re-lays-out its controls every frame, so a change is visible
++// immediately - no restart, unlike anything that feeds font creation.
++static VarTrack	g_vtMenuRowScale;
++
++static LTFLOAT GetMenuRowScale()
++{
++	if (!g_vtMenuRowScale.IsInitted() && g_pLTClient)
++		g_vtMenuRowScale.Init(g_pLTClient, "MenuRowScale", LTNULL, 0.65f);
++	LTFLOAT f = g_vtMenuRowScale.IsInitted() ? g_vtMenuRowScale.GetFloat() : 0.65f;
++	if (f < 0.10f) f = 0.10f;		// stop a typo from stacking every row at y=0
++	if (f > 3.00f) f = 3.00f;
++	return f;
++}
++
++int CBaseFolder::GetHelpSurfWidth()
++{
++	LTFLOAT yr = g_pInterfaceResMgr ? g_pInterfaceResMgr->GetYRatio() : 1.0f;
++	if (yr < 1.0f) yr = 1.0f;
++	return (int)((m_HelpRect.right - m_HelpRect.left) * yr + 0.5f);
++}
++
++int CBaseFolder::GetHelpSurfHeight()
++{
++	LTFLOAT yr = g_pInterfaceResMgr ? g_pInterfaceResMgr->GetYRatio() : 1.0f;
++	if (yr < 1.0f) yr = 1.0f;
++	return (int)((m_HelpRect.bottom - m_HelpRect.top) * yr + 0.5f);
++}
++
++// The help surface used to be built in Init(), which can run before
++// ScreenDimsChanged() has filled in m_fYRatio. GetYRatio() was 0 then, the
++// guard above clamped it to 1, and the surface came out at the raw 284x28
++// layout size - so a 36px or 54px engine font was sliced in half, and the
++// static surface was never rebuilt afterwards. Do it at draw time instead,
++// where the ratio is always valid, and rebuild whenever the size changes.
++void CBaseFolder::EnsureHelpSurface()
++{
++	int nWidth  = GetHelpSurfWidth();
++	int nHeight = GetHelpSurfHeight();
++
++	// The rect is only 28 layout units tall, which is tight for a CJK
++	// outline once wrapping kicks in. Give it room for two full lines.
++	CLTGUIFont* pFont = GetHelpFont();
++	if (pFont)
++	{
++		int nMin = pFont->GetHeight() * 2 + 4;
++		if (nHeight < nMin) nHeight = nMin;
++	}
++	if (nWidth < 1) nWidth = 1;
++	if (nHeight < 1) nHeight = 1;
++
++	if (m_hHelpSurf && (m_nHelpSurfW != nWidth || m_nHelpSurfH != nHeight))
++	{
++		g_pLTClient->DeleteSurface(m_hHelpSurf);
++		m_hHelpSurf = LTNULL;
++	}
++	if (!m_hHelpSurf)
++	{
++		m_hHelpSurf = g_pLTClient->CreateSurface((uint32)nWidth,(uint32)nHeight);
++		m_nHelpSurfW = nWidth;
++		m_nHelpSurfH = nHeight;
++		m_dwCurrHelpID = 0;		// force the text to be redrawn into it
++	}
++}
+ 
+ namespace
+ {
+@@ -167,10 +235,15 @@
+ 
+ 	m_nAlignment = g_pLayoutMgr->GetFolderItemAlign((eFolderID)nFolderID);
+ 
+-	int nWidth = m_HelpRect.right - m_HelpRect.left;
+-	int nHeight = m_HelpRect.bottom - m_HelpRect.top;
+-	if (!m_hHelpSurf)
+-		m_hHelpSurf = g_pLTClient->CreateSurface((uint32)nWidth,(uint32)nHeight);
++	// The help surface used to be created at the raw 640x480 rect size and
++	// blitted 1:1 at a yr-scaled position, so only its POSITION tracked the
++	// resolution while its extent did not. An engine font scaled to 54px
++	// then had to fit a ~30px tall surface and got sliced off - and the
++	// taller the font, the more was lost. Size the surface by the same
++	// ratio its position uses.
++	// Deliberately NOT created here - see EnsureHelpSurface(). Init() can run
++	// before ScreenDimsChanged() has filled in m_fYRatio, and this surface used
++	// to be built once, at the wrong size, and never revisited.
+ 
+ 	m_bInit=TRUE;
+     return LTTRUE;
+@@ -335,7 +408,13 @@
+ 			break;
+ 		}
+ 		size.x=m_controlArray[i]->GetWidth();
+-		size.y=m_controlArray[i]->GetHeight();
++		// GetHeight() comes back in device pixels. y is accumulated in
++		// 640x480 layout units and multiplied by yr below, so an engine
++		// font's height has to be divided back down first or the pitch
++		// is scaled twice - which grows as the square of the resolution.
++		// GetFontScale() is 1.0 whenever the bitmap fonts are in use, so
++		// this is a no-op for the English build.
++		size.y=(int)(m_controlArray[i]->GetHeight() / g_pInterfaceResMgr->GetFontLayoutScale() * GetMenuRowScale());
+ 
+ 		if ( y+size.y <= GetPageBottom() )
+ 		{
+@@ -1106,7 +1185,8 @@
+ 		}
+ 
+ 		size.x=m_controlArray[i]->GetWidth();
+-		size.y=m_controlArray[i]->GetHeight();
++		// Same 640x480-unit conversion as in the render loop above.
++		size.y=(int)(m_controlArray[i]->GetHeight() / g_pInterfaceResMgr->GetFontLayoutScale() * GetMenuRowScale());
+ 
+ 		if ( y+size.y <= GetPageBottom() )
+ 		{
+@@ -2424,12 +2504,15 @@
+ 	if (pCtrl)
+ 		dwID = pCtrl->GetHelpID();
+ 
++	// Sized here, at draw time, where GetYRatio() is guaranteed valid.
++	EnsureHelpSurface();
++
+ 	if (dwID != m_dwCurrHelpID)
+ 	{
+ 		m_dwCurrHelpID = dwID;
+ 
+-		int nWidth = m_HelpRect.right - m_HelpRect.left;
+-		int nHeight = m_HelpRect.bottom - m_HelpRect.top;
++		int nWidth  = m_nHelpSurfW;
++		int nHeight = m_nHelpSurfH;
+         LTRect rect(0,0,nWidth,nHeight);
+         g_pLTClient->FillRect(m_hHelpSurf,&rect,kBlack);
+ 
+@@ -2443,4 +2526,3 @@
+ 		}
+ 	}
+ }
+-

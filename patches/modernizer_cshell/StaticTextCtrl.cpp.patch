@@ -1,0 +1,82 @@
+--- a/StaticTextCtrl.cpp
++++ b/StaticTextCtrl.cpp
+@@ -5,6 +5,7 @@
+ #include "stdafx.h"
+ #include "ltguimgr.h"
+ #include "StaticTextCtrl.h"
++#include "InterfaceResMgr.h"   // GetFontScale()
+ 
+ //////////////////////////////////////////////////////////////////////
+ // Construction/Destruction
+@@ -172,6 +173,36 @@
+ }
+ 
+ 
++// Callers pass fixed widths as 640x480 layout constants - FolderMission
++// hardcodes SetFixedWidth(480) and (440), for instance. Those numbers are
++// then used as a pixel count for wrapping and for the backing surface. That
++// was fine while the bitmap fonts made one layout unit roughly one pixel,
++// but an engine font scaled by ScreenHeight/640 needs proportionally more
++// pixels for the same text, so the line wrapped early and the rest was cut
++// off. Convert to pixels wherever the value is used as a pixel count.
++uint32 CStaticTextCtrl::GetFixedWidthPixels() const
++{
++	// GetYRatio(), not GetFontScale(). BaseFolder positions controls with
++	// SetPos((x*yr)+xo, y*yr) - the whole 4:3 UI box is scaled by yr on BOTH
++	// axes - so a width authored in layout units becomes width*yr on screen.
++	// Using the font scale here under-wraps by fontScale/yr (0.75) and makes
++	// lines break earlier than the panel actually allows.
++	LTFLOAT s = g_pInterfaceResMgr ? g_pInterfaceResMgr->GetYRatio() : 1.0f;
++	if (s < 1.0f) s = 1.0f;
++	return (uint32)(m_dwWidth * s + 0.5f);
++}
++
++uint32 CStaticTextCtrl::GetFixedHeightPixels() const
++{
++	// Deliberately NOT scaled. Unlike the widths, every caller that passes a
++	// fixed height passes pFont->GetHeight(), which is already in device
++	// pixels - FolderJoin and FolderHostLevels do this for every column.
++	// Scaling it here would double it. The two quantities are simply not in
++	// the same units in this API, which is exactly the trap this whole class
++	// of bug keeps falling into.
++	return m_dwHeight;
++}
++
+ void CStaticTextCtrl::CalculateSize()
+ {
+ 	assert(m_pFont);
+@@ -185,7 +216,7 @@
+ 
+     LTIntPt size;
+ 	if (m_bFixedWidth)
+-		size=m_pFont->GetTextExtentsFormat(m_hString, m_dwWidth);
++		size=m_pFont->GetTextExtentsFormat(m_hString, GetFixedWidthPixels());
+ 	else
+ 	{
+ 		size=m_pFont->GetTextExtents(m_hString);
+@@ -256,10 +287,13 @@
+ 		m_pClientDE->GetSurfaceDims(m_hSurface, &dwWidth, &dwHeight);
+ 
+ 	//if the surface dims are less than the text extents, create a new surface
+-	if (dwWidth < m_dwWidth || dwHeight < m_dwHeight)
++	const uint32 dwWantWidth  = m_bFixedWidth  ? GetFixedWidthPixels()  : m_dwWidth;
++	const uint32 dwWantHeight = GetFixedHeightPixels();
++
++	if (dwWidth < dwWantWidth || dwHeight < dwWantHeight)
+ 	{
+-		dwWidth = Max(dwWidth,m_dwWidth);
+-		dwHeight = Max(dwHeight,m_dwHeight);
++		dwWidth = Max(dwWidth,dwWantWidth);
++		dwHeight = Max(dwHeight,dwWantHeight);
+ 		if (m_hSurface)
+ 			m_pClientDE->DeleteSurface(m_hSurface);
+ 		m_hSurface = m_pClientDE->CreateSurface(dwWidth,dwHeight);
+@@ -277,7 +311,7 @@
+ 			// and draw the text on it
+ 			if (m_bFixedWidth)
+ 			{
+-				m_pFont->DrawFormat(m_hString, m_hSurface, 0, 0, m_dwWidth, kWhite);
++				m_pFont->DrawFormat(m_hString, m_hSurface, 0, 0, GetFixedWidthPixels(), kWhite);
+ 			}
+ 			else
+ 			{

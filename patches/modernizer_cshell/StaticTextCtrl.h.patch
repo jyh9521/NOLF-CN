@@ -1,0 +1,14 @@
+--- a/StaticTextCtrl.h
++++ b/StaticTextCtrl.h
+@@ -67,6 +67,11 @@
+ 	virtual void	OnSelChange();
+ 	virtual void	CalculateSize();
+ 
++	// 640x480 layout units -> device pixels, for the values used as pixel
++	// counts (wrap width, backing surface). See StaticTextCtrl.cpp.
++	uint32			GetFixedWidthPixels() const;
++	uint32			GetFixedHeightPixels() const;
++
+ 	void			CreateSurface();
+ 
+ protected:
