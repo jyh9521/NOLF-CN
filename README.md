@@ -1,111 +1,66 @@
-# 无人永生 简体中文汉化
+# 《无人永生》简体中文汉化
 
-*The Operative: No One Lives Forever* 的简体中文汉化工程,基于
-[NOLF Modernizer](https://github.com/haekb/nolf1-modernizer)。
+The Operative: No One Lives Forever 的简体中文汉化与可重建工具，基于 NOLF Modernizer，包含译文、中文渲染代理、启动器、玩家工具与引擎排版补丁。
 
-包含译文、渲染代理、启动器、玩家工具,以及对 Modernizer 客户端 DLL 的
-性能与排版补丁。
+## 支持版本与当前状态
 
-**本仓库不提供游戏本体,也不提供任何游戏文件。** 所有游戏派生的产物
-(REZ 封包、CRES.dll、CSHELL.dll)都在你自己的正版安装上本地生成。
+已发布 **v1.0**，以 **NOLF GOTY + Modernizer 1.006 Patch 4** 为重建基线。其他游戏或 Modernizer 版本不作为已验证兼容版本。
 
----
+已修正 HUD / 氧气字体性能路径与多处高分屏排版，但文字密集界面、高分辨率装备选择及部分场景仍有限制。下载前请阅读[发布说明与已知问题](RELEASE-zh.md)。
 
-## 我想……
+## 下载 / 安装
 
-**玩汉化版** —— 去 Releases 下载发布包。安装步骤、已知问题、作弊码都在
-**[RELEASE-zh.md](RELEASE-zh.md)**,建议先看一眼「已知问题」那一章。
+[v1.0 发布页](https://github.com/jyh9521/NOLF-CN/releases/tag/v1.0)，附件为 `1.0.7z`。
 
-**改译文、换字体、改键位** —— 用发布包里的 `NOLF_CN_Toolkit.exe`。单个
-exe,不需要装任何东西。用法见 [RELEASE-zh.md 第六章](RELEASE-zh.md)。
+1. 准备游戏，退出运行并备份将被覆盖的文件。
+2. 将发布包的全部内容复制到游戏根目录，与 `lithtech.exe` 同级，合并并替换；不要只复制中文 REZ，补丁依赖随包运行时。
+3. 使用随包汉化启动器进入游戏。画面清晰优先可选原生分辨率；菜单流畅与装备界面优先可选 1080p。
+4. 如鼠标无法控制视角，开启“控制 → 鼠标 → 旧版鼠标观察”。改键使用随包的 `NOLF_CN_Toolkit.exe`。
 
-**从零重建整个工程** —— 见 **[docs/REBUILD.md](docs/REBUILD.md)**。
-只要有本仓库和一份正版游戏就够了。
+完整设置、高清材质包和操作步骤见 [RELEASE-zh.md](RELEASE-zh.md)。玩家工具为单文件程序，不需安装 Python、.NET SDK 或独立 REZ 打包器。
 
-**了解踩过哪些坑** —— 见 **[docs/pitfalls-zh.md](docs/pitfalls-zh.md)**。
-性能、排版、文本导入、构建工具链,每一条都是实际发生过的。
+## 已知限制
 
-**知道能不能拿去用** —— 见 **[LICENSING.md](LICENSING.md)**。仓库里不是
-同一个许可,`patches/` 那部分受上游 EULA 约束,不能自由使用。
+- 菜单、任务简报等文字密集界面仍会掉帧，分辨率越高越明显；HUD 优化不代表所有文字路径都已解决。
+- 1080p 下中文字边缘较粗糙；高分辨率则可能遇到装备候选列表不可见，可先在 1080p 选好装备并存档。
+- 部分场景的动态光照性能问题与引擎有关，不把所有掉帧都归因于汉化。
+- X4 高清材质可能触及 32 位进程内存上限；X4 / X2 材质包及修复包的组合按发布说明配置。
 
----
+## 技术摘要
 
-## 这个工程解决了什么
+中文代理将 ANSI 文字绘制转为 Unicode，使用基于思源黑体 SC 的 NCN01 字体。Modernizer 补丁保留 HUD 数字与符号的点阵图集路径，并统一逻辑布局单位到设备像素的换算。
 
-### 4K 掉到 23 帧
+译文以四列 TSV 保存。字符串资源按 16 条整块读写，保留不在译文表中的原始字符串；玩家工具在写回 REZ 前重新打开产物比对，并按实际译文字形检查字体覆盖。
 
-CRES 字符串 `id 3763` 的值是 `Chinese` 而非 `english`,导致
-`InterfaceResMgr::InitFonts()` 走进非英文分支:引擎放弃 PCX 点阵字体图集,
-改用 LithTech 引擎字体,也就是**每段文字、每一帧、GDI 画到 DirectDraw 表面**。
-HUD 每帧都在画,代价是持续的。
+详细定位过程、性能采样与排版问题见[踩坑记录](docs/pitfalls-zh.md)，不在 README 中展开完整调查日志。
 
-采样 30 秒:`nvd3dum`(显卡用户态驱动)中文 22.42 秒 / 英文 0.79 秒,
-而汉化代理自身代码只占 0.09 秒。
+## 从源码重建
 
-修法是让 HUD 与氧气字体继续用点阵图集 —— 英文分支本来就只给这两个字体
-`LTF_INCLUDE_NUMBERS | LTF_INCLUDE_SYMBOLS_*`,只要数字和符号,不需要中文字形。
+完整流程见 [docs/REBUILD.md](docs/REBUILD.md)。需要 NOLF GOTY、指定 Modernizer、MSVC v142 x86、Python 3，以及构建发布包所需的 `LithRez.exe`。
 
-定位过程里,基于读代码的推断**连着错了八次**。真正解决问题的是采样分析器和
-对字符串表的机械二分。
+重建按以下层次进行：Modernizer 源码与补丁 → 客户端 DLL → 中文代理 → 译文与 REZ → 启动器与玩家工具 → 发布核验。上游源码基线固定在重建文档中，不直接替换为最新分支。
 
-### 高分屏排版
+游戏派生的 REZ、CRES / CSHELL DLL 在自己的安装上本地生成，仓库不提供完整游戏。源码树路径有非 ASCII 字符时，按重建指南使用目录联接，不复制成另一份分叉源码树。
 
-引擎的 UI 布局常量是 640×480 逻辑单位,而文字度量是设备像素。点阵字体时代
-两者近似相等,换成按分辨率放大的引擎字体后假设全线崩塌,一共找到**十二处**
-混用,分三批修完:菜单行距、底部提示条、定宽文本控件、消息框、对话框尺寸与
-内边距、选项换行宽度、任务简报宽度……
+## 仓库结构与文档
 
-统一入口是 `CInterfaceResMgr::LayoutToPixels(int)`。新增两个 cvar:
-`FontScale`(字号倍率)与 `MenuRowScale`(菜单行距),都可实时调整。
+| 路径 | 内容 |
+| --- | --- |
+| `src/` | 代理、启动器、打包器与玩家工具源码 |
+| `patches/modernizer_cshell/` | Modernizer 客户端补丁 |
+| `translations/` | 结构化译文 TSV |
+| `tools/` | 构建、资源处理与发布核验 |
+| `assets/fonts/` | 字体与来源说明 |
+| `docs/` | 重建指南、技术调查和历史记录 |
 
-### 玩家可自行修改译文与字体
+- [玩家说明与已知问题](RELEASE-zh.md)
+- [从零重建](docs/REBUILD.md)
+- [踩坑与技术记录](docs/pitfalls-zh.md)
+- [译文格式](translations/README.md)
+- [许可](LICENSING.md) / [资源声明](NOTICE.md)
 
-`NOLF_CN_Toolkit.exe` 是个三合一工具:文本翻译、游戏字体、按键设置。
-**单文件,没有运行时依赖** —— 不需要 .NET SDK、不需要 Python,也不需要
-`LithRez.exe` 或独立的打包器。
+## 来源与许可
 
-- 替换 REZ 条目只是「写数据 + 改目录项的 offset/size」,不必解包重打包
-- 字符串资源按 16 条一块整块改写,**先读原块再填** —— 封包里有 471 条
-  字符串不在译文表里,不先读就会被清空
-- 写完**重新打开产物,逐条比对内容**,校验不通过就不碰游戏目录里的封包
-- 换字体时会拿**你译文里真正出现过的每一个汉字**去查覆盖,缺字直接列出来
+感谢 [haekb / NOLF Modernizer](https://github.com/haekb/nolf1-modernizer) 及其贡献者、原作 Monolith Productions 与思源黑体作者。
 
----
-
-## 目录
-
-```
-src/            代理、启动器、命令行打包器的源码
-  toolkit/      三合一小工具(C# 5 / WinForms,零依赖)
-patches/        对 Modernizer CShell 的补丁(13 个文件,439 行)
-tools/          构建脚本、REZ / CRES 工具、发布前核验
-translations/   译文表(四列 TSV,UTF-8)
-assets/fonts/   NCN01 字体(Source Han Sans SC,OFL 1.1)
-docs/           重建指南与踩坑记录
-```
-
----
-
-## 许可
-
-仓库里**不是同一个许可**,详见 **[LICENSING.md](LICENSING.md)**:
-
-| 部分 | 许可 |
-|---|---|
-| `src/`、`tools/`、构建脚本 | MIT |
-| `patches/modernizer_cshell/` | NOLF 源码 EULA,**不能**自由使用 |
-| `assets/fonts/*.otf` | SIL OFL 1.1 |
-| 译文 `english` 列 | 游戏原文,版权属原权利人 |
-
-游戏本体、材质、音频、视频、存档等一概不在本仓库中,也不应被提交进来。
-详见 [NOTICE.md](NOTICE.md)。
-
----
-
-## 致谢
-
-- [haekb](https://github.com/haekb) 与 NOLF Modernizer 的贡献者 ——
-  他在上游 README 里专门写了一节 Localization,说明并鼓励社区做本地化,
-  本项目正是沿着那条路径做的
-- Monolith Productions,原作
-- Adobe,Source Han Sans
+`src/`、`tools/` 与构建脚本采用 MIT；Modernizer CShell 补丁受 NOLF 源码 EULA 约束；字体遵循 SIL OFL 1.1。译文表的英文列与游戏资源归原权利人所有，不能将整个仓库理解为单一 MIT 授权。详见 [LICENSING.md](LICENSING.md)。
