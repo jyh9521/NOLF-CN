@@ -1,24 +1,19 @@
-> **这是开发过程中的原始日志,不是整理过的文档。**
+> [!NOTE]
+> **这是开发过程中的原始日志，不是整理过的文档。**
 >
-> 它按时间顺序记录了当时的尝试、猜测和错误结论,其中一部分**后来被证伪了**
-> —— 保留原样是为了留下推理过程,不是因为每一句都还成立。
+> 本文按时间顺序记录了开发期间的尝试、猜测和阶段性结论，其中一部分**后来已被证伪** —— 保留原样是为了留存排查与推理过程，并非每一句都仍然成立。
 >
-> 想看结论,请去 **[pitfalls-zh.md](pitfalls-zh.md)**(根因、修法、方法论)
-> 和 **[REBUILD.md](REBUILD.md)**(从零重建)。那两份才是维护中的文档。
->
-> 引用本文任何技术判断之前,先去那两份里对一遍。
+> 如需查看最终结论，请阅读 **[pitfalls-zh.md](pitfalls-zh.md)**（根因、修法、方法论）和 **[REBUILD.md](REBUILD.md)**（从零重建指南），那两份才是持续维护的文档。引用本文任何技术判断之前，请先对照那两份文档确认。
 
----
-
-# NOLF Chinese localization working notes
+# NOLF Chinese Localization Working Notes
 
 ## 2026-07-19 - source recovery and Unicode bridge repair
 
-- The active `Custom\\NOLF_CN_GDI.REZ` was treated as the authoritative stable
+- The active `Custom\NOLF_CN_GDI.REZ` was treated as the authoritative stable
   package.  Its embedded `CSHELL.DLL` was extracted to
-  `_work\\release_build\\CSHELL_from_active_rez.dll` and its SHA-256 is
+  `_work\release_build\CSHELL_from_active_rez.dll` and its SHA-256 is
   `D6D1B7EB34FB87299A6EB30555818508EFEF877B05C7B48CB64BA4C41472902E`.
-  This exactly matches `_work\\release_build\\CSHELL_proven_reference.dll`.
+  This exactly matches `_work\release_build\CSHELL_proven_reference.dll`.
 - The recovered `cshell_proxy_smoke.cpp` had regressed to writing variable-size
   UTF-8 directly into `LoadStringA` buffers, plus an invisible trailing space.
   Those engine buffers are sized for short English strings and this caused
@@ -27,7 +22,7 @@
   `LoadStringA` returns a token and the existing hooked GDI measure/draw paths
   expand it to the original Unicode text.  No active game package was replaced.
 - Next artifact must be a separately named test REZ, built and validated before
-  changing `Custom\\NOLF_CN_GDI.REZ`.
+  changing `Custom\NOLF_CN_GDI.REZ`.
 
 ## 2026-07-19 - packaging helper compatibility
 
@@ -40,8 +35,8 @@
 ## 2026-07-19 - isolated recovery launcher
 
 - Added a build-only `NOLF_LAUNCH_TOKEN_RECOVERY_TEST` switch to the launcher
-  source.  When enabled it loads `Custom\\NOLF_CN_GDI_TOKEN_RECOVERY_TEST.REZ`;
-  normal launchers still load the stable `Custom\\NOLF_CN_GDI.REZ`.  This keeps
+  source.  When enabled it loads `Custom\NOLF_CN_GDI_TOKEN_RECOVERY_TEST.REZ`;
+  normal launchers still load the stable `Custom\NOLF_CN_GDI.REZ`.  This keeps
   source recovery tests from overwriting or changing the stable patch.
 - The first test-launcher compile exposed a missing `user32.lib` linker input
   for its display/DPI APIs.  This was a build-only failure; the game was not
@@ -50,7 +45,7 @@
   check exits successfully.  Test entry point:
   `Test NOLF Chinese Token Recovery (1080p Fullscreen).exe`.
 - Candidate package:
-  `Custom\\NOLF_CN_GDI_TOKEN_RECOVERY_TEST.REZ`, containing a rebuilt
+  `Custom\NOLF_CN_GDI_TOKEN_RECOVERY_TEST.REZ`, containing a rebuilt
   `CSHELL.DLL` whose SHA-256 is
   `42D8172765C94E5A289B308D2ED7C3D13B20880C6D286802B8D6B989B59E8D4B`.
 
@@ -67,7 +62,7 @@
 - Rebuilt the isolated test package with the printable-token DLL
   (`35D5D1BA6A97932049630BCB0A56BD029DBC230151CBE36C5C517EC4CDCD9370`) and
   verified the new windowed test launcher with `--probe`.  The authoritative
-  `Custom\\NOLF_CN_GDI.REZ` remains unchanged.
+  `Custom\NOLF_CN_GDI.REZ` remains unchanged.
 
 ## 2026-07-19 - multiline resource handling
 
@@ -112,9 +107,9 @@
 - Rebuilt only the isolated token-recovery test package.  Its embedded DLL is
   `CSHELL_subtitle_extent_weight.dll`
   (`E586B0A73CF1564FA2314CCEE239F6FCA9620DB571657CA34300405044149422`), and
-  `Custom\\NOLF_CN_GDI_TOKEN_RECOVERY_TEST.REZ` now has SHA-256
+  `Custom\NOLF_CN_GDI_TOKEN_RECOVERY_TEST.REZ` now has SHA-256
   `9F128868B2E22865783EF85CF8EB03A632E5D3FE11A68AB65C31343E4B8AB0FE`.
-  The stable `Custom\\NOLF_CN_GDI.REZ` was not changed.
+  The stable `Custom\NOLF_CN_GDI.REZ` was not changed.
 
 ## 2026-07-19 - formatted strings and CJK typography pass
 
@@ -128,12 +123,12 @@
   by 10 percent and all CJK text now selects the bundled regular weight
   instead of the notably heavier bold outline.  Font height and UI controls
   remain game-owned, so this does not resize dialogue panels.
-- Rebuilt only `Custom\\NOLF_CN_GDI_TOKEN_RECOVERY_TEST.REZ` with
+- Rebuilt only `Custom\NOLF_CN_GDI_TOKEN_RECOVERY_TEST.REZ` with
   `CSHELL_format_bridge_typography.dll`
   (`29F1D620B8AB73F70D3E35634F76716A14284317EF1B6C8C0EE4739073A0B24D`).
   The test REZ SHA-256 is
   `B4B063EA581185DD6D790B0260CA5B7C721E45CD8693250C01D10B8E18A50859`;
-  stable `Custom\\NOLF_CN_GDI.REZ` remains unchanged.
+  stable `Custom\NOLF_CN_GDI.REZ` remains unchanged.
 
 ## 2026-07-19 - long HUD objective clip reserve
 
@@ -145,7 +140,7 @@
   (`98903EAE57ACEE04EB3050809235D4852732E405457438E1E08CB27A5FE141F3`).
   The new test REZ SHA-256 is
   `15F41D29B5BD21DB3C24CF7897910A8B1002DA56D7C83971FD8923A192DB4779`;
-  stable `Custom\\NOLF_CN_GDI.REZ` was not changed.
+  stable `Custom\NOLF_CN_GDI.REZ` was not changed.
 
 ## 2026-07-19 - HUD proxy bitmap right edge
 
@@ -158,11 +153,11 @@
   (`E0DED61175BDB379A9DA835E57851ED7E5DFE2EA02A94C3F50A0E457D9BA020A`).
   The test REZ SHA-256 is
   `7C96D3C6458E2B2281ED4A17145E43AB2A50DE626942DB2306617FE15713FDB0`;
-  stable `Custom\\NOLF_CN_GDI.REZ` was not changed.
+  stable `Custom\NOLF_CN_GDI.REZ` was not changed.
 
 ## 2026-07-19 - source-only recovery backup prepared
 
-- Prepared `C:\\Games\\NOLF\\NOLF_CN_Source_Backup` for public source backup.
+- Prepared `C:\Games\NOLF\NOLF_CN_Source_Backup` for public source backup.
   It contains the current proxy and launcher sources, proxy export definition,
   REZ replacement helper, reproducible isolated-test build scripts, this note,
   and recovery documentation.
@@ -447,7 +442,7 @@
   then restores the full state block. This remains experimental and does not
   alter the normal GDI package.
 
-### 2026-07-21 - D3DDevice7 texture resource-only isolation (stage 7)
+## 2026-07-21 - D3DDevice7 texture resource-only isolation (stage 7)
 
 - The revised stage-6 texture probe still returned `0x887602FB` from NOLF's
   original `EndScene` on every frame, so moving allocation to `BeginScene` was
@@ -461,7 +456,7 @@
   `ddraw.dll` and deletes it after the game exits. It does not modify the
   stable GDI proxy, text REZ, normal launchers, or game files.
 
-### 2026-07-21 - D3DDevice7 texture bind-only isolation (stage 8)
+## 2026-07-21 - D3DDevice7 texture bind-only isolation (stage 8)
 
 - Stage 7 was played successfully: it created and preloaded the test texture
   while every logged original `EndScene` returned `0x00000000`. Texture
@@ -473,7 +468,7 @@
   submits no geometry. The result isolates texture binding from textured draw
   setup and is not a normal game renderer.
 
-### 2026-07-21 - D3DDevice7 texture UV geometry isolation (stage 9)
+## 2026-07-21 - D3DDevice7 texture UV geometry isolation (stage 9)
 
 - The stage-8 live log showed one original `EndScene` return of
   `0x887602FB` immediately after the first transient texture bind, followed by
@@ -488,7 +483,7 @@
   or use texture alpha. This isolates textured vertex geometry from actual
   texture sampling.
 
-### 2026-07-21 - D3DDevice7 TEX1 geometry result (stage 9)
+## 2026-07-21 - D3DDevice7 TEX1 geometry result (stage 9)
 
 - The stage-9 live test was not playable: its `TEX1` rectangle caused the
   original D3D7 `EndScene` to return `0x887602FB` continuously from frame 1,
@@ -498,7 +493,7 @@
 - This probe remains diagnostic only and must not be used as a renderer or as a
   normal launcher. The stable GDI package remains unchanged.
 
-### 2026-07-21 - DirectDraw render-target Blt isolation (stage 10)
+## 2026-07-21 - DirectDraw render-target Blt isolation (stage 10)
 
 - Added `Test NOLF DDraw Surface Blt Probe (1080p Windowed).exe` and
   `build_ddraw_surface_blt_probe.cmd`. It prepares the same fixed 320x64 test
@@ -509,7 +504,7 @@
   result would justify exploring a surface-copy overlay, not claim that GPU
   Chinese rendering has been completed.
 
-### 2026-07-21 - DirectDraw render-target Blt result and ColorKey test (stage 11)
+## 2026-07-21 - DirectDraw render-target Blt result and ColorKey test (stage 11)
 
 - Stage 10 was stable in a long live run: the fixed opaque block was visible,
   all sampled original `EndScene` returns after initialization were
@@ -522,7 +517,7 @@
   `GPU 中文透明 Blt 测试`, without the opaque rectangle; it still never changes
   D3D7 device state or submits injected geometry.
 
-### 2026-07-21 - ColorKey result and alpha capability test (stage 12)
+## 2026-07-21 - ColorKey result and alpha capability test (stage 12)
 
 - The stage-11 runtime log reported `0x80004001` (`E_NOTIMPL`) from the
   `DDBLT_KEYSRC` call itself. The missing top-left text is therefore not a
@@ -534,30 +529,31 @@
   128. Expected result: the same 320x64 blue Chinese test block at roughly
   50% opacity. This is only a capability check and does not alter the stable
   GDI release.
-### 2026-07-21 - GPU 逐像素透明字形层（阶段 13）
+
+## 2026-07-21 - GPU 逐像素透明字形层（阶段 13）
 
 - 已从固定的半透明色块进入实际文字合成路径：测试层先用 GDI 生成字形覆盖率，再转换为背景 Alpha=0、字形带覆盖率 Alpha 的 32 位 ARGB 源图。
 - 新增 `Test NOLF GPU Chinese Glyph Alpha (1080p Windowed).exe` 与 `NOLF_CN_Source_Backup\tools\build_gpu_chinese_glyph_alpha.cmd`。该版本只在原始 `EndScene` 完成后通过 DirectDraw `Blt` + `DDBLT_ALPHASRC` 贴图，不改动 D3D7 渲染状态，也不提交额外几何体。
 - 此阶段用于验证真正 GPU 中文合成所需的逐像素透明能力；稳定后下一步将把固定测试字替换为 CSHELL 已翻译文本的运行队列与缓存。
 
-### 2026-07-21 - 阶段 13 资源隔离修正
+## 2026-07-21 - 阶段 13 资源隔离修正
 
 - 首次逐像素 Alpha 运行会破坏场景纹理。日志显示 Blt 本身成功；问题来自测试源面同时标记为 `DDSCAPS_TEXTURE` 并执行 `IDirect3DDevice7::PreLoad`，它进入了 LithTech 的 D3D7 纹理资源管理路径。
 - 已改为 `DDSCAPS_OFFSCREENPLAIN | DDSCAPS_SYSTEMMEMORY` 的独立 Blt 源面，并移除 `PreLoad`。它不再是 D3D 纹理，也不会参与游戏贴图的迁移或逐出。
 
-### 2026-07-21 - 阶段 14：不依赖 Alpha 的透明字形 Blt
+## 2026-07-21 - 阶段 14：不依赖 Alpha 的透明字形 Blt
 
 - 本机 DirectDraw 驱动对 `DDBLT_ALPHASRC` 返回成功但没有实际应用逐像素 Alpha，所有源像素被当作不透明复制，因此阶段 13 会显示整块白色矩形。
 - 已把同一测试程序改为两次 `DDBLT_ROP`：先以黑字白底掩码执行 `SRCAND`，再以白字黑底字形执行 `SRCPAINT`，等价于 `(目标 AND 掩码) OR 字形`。该路径不依赖色键、Alpha 或 D3D 状态。
 - 当前为二值透明字形兼容性验证；稳定 GDI 版未作改动。若驱动不支持这两个 ROP，将停止继续在该 DirectDraw 后处理路线叠加功能。
 
-### 2026-07-21 - GPU 绘制路线封存
+## 2026-07-21 - GPU 绘制路线封存
 
 - 运行阶段 14 后，左上角没有任何有效字形输出，证实该驱动路径的 ROP 合成同样不能作为可靠透明文字方案。
 - 已将所有 DDraw/GPU 探针源码、构建脚本、构建目录、试验 EXE、日志和中间产物封存到 `NOLF_CN_Source_Backup\archive\gpu_render_experiments_2026-07-21`；没有删除资料。
 - 稳定 GDI 代理源码、汉化 DLL、翻译文本与正式启动器保持原位。后续中文修复以 GDI 版为基线；GPU 路线仅在将来具备完整设备包装实现条件时再恢复。
 
-### 2026-07-21 - GDI 汉化正式版封包
+## 2026-07-21 - GDI 汉化正式版封包
 
 - 以稳定的 GDI 代理 `src\cshell_proxy_smoke.cpp` 为正式版基线，已将 `translations\NOLF_en_zh.tsv` 的最新文本全量导入 `Custom\NOLF_CN_GDI.REZ`。
 - 导入后由 CRES 反导出校验：TSV 与正式包均为 5,602 条双语字符串，缺失 0 条、内容差异 0 条。
@@ -566,53 +562,54 @@
 - 新增正式构建脚本 `NOLF_CN_Source_Backup\tools\build_release_package.cmd` 和 `build_release_launchers.cmd`；已让脚本将对象文件输出到 `build`，不再在游戏根目录遗留编译残留。
 - 已将正式版前的测试启动器、测试 REZ、旧测试构建脚本、旧中间构建文件和导入前备份包归档到 `NOLF_CN_Source_Backup\archive\pre_release_gdi_2026-07-21`，并写入归档说明；当前活动文件未移动。
 
-### 2026-07-21 - GDI 弹窗布局测量修正
+## 2026-07-21 - GDI 弹窗布局测量修正
 
 - 修正 `src\cshell_proxy_smoke.cpp` 中 `GetTextExtentPoint32A` 代理的右侧布局余量：由 80 像素降为 12 像素。
 - 原 80 像素余量原本用于避免中文末字被 LithTech 裁切，但它同时被游戏用于确认框的居中计算和尺寸计算，导致中文提示偏左、确认框异常放大。
 - 代理位图自身保留的 96 像素透明尾部不变；仅缩小回传给游戏布局系统的安全边距，以兼顾末字防裁切和正常的弹窗尺寸。
 - 已重新构建并部署活动正式包 `Custom\NOLF_CN_GDI.REZ`。
 
-### 2026-07-21 - GDI 超长中文提示自动换行
+## 2026-07-21 - GDI 超长中文提示自动换行
 
 - 确认框异常放大的根因不是尾部留白，而是 LithTech 直接用代理回传的单行文字宽度推导整个弹窗尺寸；较长中文提示会把该宽度撑得远大于原英文。
 - 代理现在会对超过 40 个可见字符的逻辑段落按安全宽度自动分行，并在 `GetTextExtentPoint32A` 测量、超采样绘制和备用 `TextOutW` 绘制中共用同一组分行结果；已有的 `CR`、`LF`、`CRLF` 和 `U+2028` 手动换行仍会保留。
 - 这项修改针对性能页音频滤波确认等长提示，目标是收窄异常的大弹窗，同时保持实际文字行数与游戏布局报告一致。
 
-### 2026-07-22 - GDI 提示框、单行字幕与调试控制台最终修正（已实机验证）
+## 2026-07-22 - GDI 提示框、单行字幕与调试控制台最终修正（已实机验证）
 
 - 没有改动任何翻译文本。硬件光标确认提示保留原译文（37 个可见字符）。
 - 自动换行阈值由 40 调整为 36；确认框行宽固定为 520 逻辑像素。末尾为 `?` 或 `？` 的长确认提示即使在测量阶段带有一行高裁剪区，也强制使用确认框换行路径，因此硬件光标确认框与音频滤波确认框会正常收窄。
 - 固定单行高的 HUD／字幕控件不自动拆行，而是向引擎回报完整单行宽度；这修正了训练提示第二行在游戏裁剪区中不可见的问题。
 - 调试控制台的 ANSI 诊断行实际由 72 像素 `NCN01` 字体写入纹理，但控制台仍以旧 16 像素行距推进，因而发生重叠。`DrawCompactConsoleText` 仅在该 68--76 像素 ANSI 路径中临时选用 32 像素紧凑字体；Unicode 中文 UI 与 Modernizer 版本标签不受影响。
 - 已重新构建并实机验证 `Custom\NOLF_CN_GDI.REZ`；该单一 REZ 文件即为应放入汉化补丁包的文件。
-### 2026-07-22 - 左下角任务日期／地点卡片与载入画面字距尝试（已回退）
+
+## 2026-07-22 - 左下角任务日期／地点卡片与载入画面字距尝试（已回退）
 
 - 没有改动翻译文本。首关地点卡片仍使用 ID 6011：`1967年9月11日晚9:30\n苏联西伯利亚，伊尔库茨克以外10英里`。
 - 第一版只增加 28 像素测量余量，实机确认无法突破地点行的旧英文裁剪框，已废弃该单独方案。
 - 后续“整卡 Unicode token＋解除裁剪”的实机结果会让地点第二行消失；`72x32` 载入标题字体的 120% 横向放宽也会令载入画面文字消失。两项实现均不兼容，已全部回退。
 - 当前活动包恢复到上述尝试前的已验证版本：地点第二行与载入画面文字均正常显示；不会将这次失败实现放入发布包。
 
-### 2026-07-22 - 左下角地点行独立裁剪修正（待实机确认）
+## 2026-07-22 - 左下角地点行独立裁剪修正（待实机确认）
 
 - 不改动 TSV 译文，也不再合并任务卡片的两行 token；游戏仍负责原有的日期／地点换行，因此保持第一行、第二行和载入画面的既有显示流程。
 - 对首行为“月／日＋时间”的任务卡片，代理仅标记第一条换行后的地点 token。`TextOutA` 绘制这个已标记地点行时以 `SaveDC`／`SelectClipRgn(NULL)` 临时绕过旧英文宽度裁剪，绘制结束立即 `RestoreDC`；日期行、弹窗、字幕和 Loading 均不走此路径。
 - 已重新构建活动包 `Custom\NOLF_CN_GDI.REZ`，等待实机确认地点全文可见且其他界面不回归。
 
-### 2026-07-22 - 任务地点行固定画布适配（待实机确认）
+## 2026-07-22 - 任务地点行固定画布适配（待实机确认）
 
 - 上述“临时解除裁剪区域”实机无效，且后续读取摩洛哥任务会闪退；已撤回。根因是任务卡片本身分配的离屏位图仍为原英文宽度，解除 GDI 裁剪无法扩大该物理位图。
 - 最初按所有日期／地点卡片标记会影响摩洛哥 ID 6000 的三行卡片，并造成任务开场与 ESC 菜单文字消失；该泛化识别已回退。
 - 后续只标记 ID 6011（西伯利亚）第二行的 70% 横向缩放，虽能显示全文，但同样会导致后续载入菜单文字消失。该 token 标记与临时字体选择路径不具备安全性，已全部移除。
 - 当前活动包和源码恢复到地点行缩放前的稳定 GDI 路径：Loading、任务开场和 ESC 菜单保持正常；西伯利亚地点行暂时维持旧英文画布造成的截断。译文没有改动。
 
-### 2026-07-22 - 任务卡三行地点译文最终解决（已实机验证）
+## 2026-07-22 - 任务卡三行地点译文最终解决（已实机验证）
 
 - 任务卡原生支持三行并会自动滚动；无需修改 GDI 代理的裁剪、token 标记或字体选择逻辑。
 - ID 6011 的译文改为三行：`1967年9月11日晚9:30\n苏联西伯利亚\n伊尔库茨克以外10英里`。原句语义完整，且实机显示正常。
 - 已按 TSV 执行全量 CRES 导入并重新构建 `Custom\NOLF_CN_GDI.REZ`。所有此前的地点行缩放实验均已移除，摩洛哥任务、Loading 与 ESC 菜单保持正常。
 
-### 2026-07-22 - 正式版关闭代理诊断日志
+## 2026-07-22 - 正式版关闭代理诊断日志
 
 - 正式构建默认不定义 `NOLF_DIAGNOSTIC_LOGGING`，`LogLine` 为无操作；游戏不会再创建或追加 `NOLF_CN\proxy_smoke.log`。
 - 如需排查问题，只能显式定义该编译开关并构建专用诊断版；该开关不用于正式发布包。
@@ -622,20 +619,20 @@
 - 新建 `无人永生_简体中文_正式发布包`：仅保留当前稳定 GDI 汉化、Modernizer、字体、`dinput.dll` 及两个正式启动器，供覆盖干净游戏测试。
 - 新建 `无人永生_简体中文_工程备份与归档`：保存源码、历史补丁、GPU 实验、运行期文件与当前稳定快照；GPU 路线继续封存，不纳入正式包。
 
-### 2026-07-24 - 装备选择候选列表局部布局修正（已实机验证）
+## 2026-07-24 - 装备选择候选列表局部布局修正（已实机验证）
 
 - 根因是 `FolderWeapons`、`FolderGadgets`、`FolderMods` 的候选列表受固定 `ListRect=(60,175,280,350)` 限制。槽位较多时第一条中文候选项已经超过底边，渲染循环会在第一项处停止，因此下半部分完全没有文字。
 - 最终方案不重编 Modernizer DLL、不改字体、不改翻译文本，只把上述三个文件夹的 `ListRect.bottom` 从 `350` 延伸到 `420`。用户已确认候选列表恢复显示，其他界面的中文字号保持正常。
 - 公共构建不分发完整 Modernizer 布局。`build_candidate_layout_from_modernizer.py` 从用户本机 `Custom\MODERNIZER.REZ` 提取并局部修改布局，`merge_layout_rez.py` 再将它合并进本机生成的 `NOLF_CN_GDI.REZ`。
 - 两个工具都在纯 ASCII 临时目录中调用旧版 `LithRez.exe`，避免安装路径含中文时出现假性的磁盘错误。`build_release_package.cmd` 要求通过 `NOLF_LITHREZ` 指定用户自己的 SDK 工具路径。
 
-### 2026-07-24 - 原生／4K 装备候选列表列为已知问题
+## 2026-07-24 - 原生／4K 装备候选列表列为已知问题
 
 - 上述局部布局修正的正式支持目标为 1920×1080，并已实机验证。
 - 4K 原生分辨率下，旧界面的中文控件行高会随实际渲染分辨率变化，固定逻辑矩形仍可能在槽位较多时容不下第一条候选项，因此下方列表可能完全不显示。
 - 未将任何分辨率专用坐标写入正式启动器。原生分辨率启动器继续保留，但这一页面在高分辨率下属于已知兼容性问题。
 
-### 2026-07-24 - 完整布局覆盖回归与回滚
+## 2026-07-24 - 完整布局覆盖回归与回滚
 
 - 首次发布合并错误地使用了 REZ 内同名废弃布局载荷，造成 ESC、载入提示、HUD 和字幕消失，并伴随偶发载入闪退，现已从稳定包回滚。
 - `rez_entry.py` 的末尾名称查找只适合唯一的顶层 CRES／CSHELL，不得用于提取可能存在历史副本的嵌套 `LAYOUTNEW`。
