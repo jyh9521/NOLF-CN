@@ -10,8 +10,8 @@
 | 部分 | 许可 | 能否自由使用 |
 | --- | --- | --- |
 | `src/`、`tools/`、构建脚本 | **MIT**（见 [`LICENSE`](LICENSE)） | 可以 |
-| `patches/modernizer_cshell/` | **NOLF 源码 EULA**（见下文） | **不可以**，受限 |
-| `assets/fonts/*.otf` | **SIL OFL 1.1**（见 [`licenses/OFL.txt`](licenses/OFL.txt)） | 可以，但需遵守条件 |
+| `patches/modernizer.patch` | **NOLF 源码 EULA**（见下文） | **不可以**，受限 |
+| `assets/fonts/*.TTF` | **SIL OFL 1.1**（见 [`licenses/OFL.txt`](licenses/OFL.txt)） | 可以，但需遵守条件 |
 | `translations/NOLF_en_zh.tsv` 的 `english` 列 | 游戏原文，版权归原权利人所有 | **不可以** |
 | `translations/NOLF_en_zh.tsv` 的 `chinese` 列 | 本项目译作 | 见下文 |
 | `docs/` | 本项目文档 | 可以 |
@@ -20,11 +20,8 @@
 
 包括：
 
-- `src/toolkit/` —— 三合一玩家小工具（C#）
-- `src/cshell_proxy_smoke.cpp` / `.def` —— GDI 中文渲染代理
-- `src/gdi_fullscreen_launcher.cpp` —— 启动器
-- `src/cn_text_packer.cpp` —— 命令行文本打包器
-- `tools/` —— 全部构建脚本与 REZ / CRES 工具
+- `src/launcher.cpp` / `.rc`、`src/engine/lithtech.manifest`：启动器和引擎清单
+- `tools/`：构建脚本、REZ / CRES 工具和字体生成脚本
 
 这些代码均从零编写，不含上游源码，采用 **MIT** 许可。使用、修改和再分发只需保留版权声明。
 
@@ -37,10 +34,11 @@
 > This code is still bound to the original EULA found in the
 > NO ONE LIVES FOREVER Source Code v1.003.
 
-也就是说，上游**并非** OSI 意义上的开源项目，而是受 2001 年《无人永生》源码发布 EULA 约束。`patches/modernizer_cshell/` 里的 13 个补丁是那份源码的**衍生作品**，因此：
+也就是说，上游**并非** OSI 意义上的开源项目，而是受 2001 年《无人永生》源码发布 EULA 约束。`patches/modernizer.patch`（包括补丁里新增的文件）是那份源码的**衍生作品**，因此：
 
 - 它们**不能**被重新授权为 MIT、GPL 或任何自由许可 —— 本项目没有这项权利；
 - 使用、修改、再分发它们，必须遵守原始 EULA 的条款；
+- EULA 只允许免费分发由它产生的修改版本；
 - 该 EULA 全文位于 Modernizer 源码包的 `readme.txt` 中。
 
 **仓库里只放 patch、不放上游源码，一部分原因正是如此**：上游代码应由使用者自行从上游获取，并在上游条款下使用。
@@ -49,12 +47,11 @@
 
 ## 3. 字体 —— SIL Open Font License 1.1
 
-`assets/fonts/NOLFCN-Regular.otf` 与 `NOLFCN-Bold.otf` 由 **思源黑体 SC（Source Han Sans SC）2.005** 改名而来。
+`assets/fonts/` 里的四个字体由 Noto Sans SC、Noto Serif SC 和 ZCOOL QingKe HuangYou 修改而来，来源和版权声明见 [assets/fonts/README.md](assets/fonts/README.md)。
 
 - 许可全文见 [`licenses/OFL.txt`](licenses/OFL.txt)。
-- **改名是 OFL 的强制要求，不是本项目的随意选择**：`Source` 属于保留字体名称（Reserved Font Name），衍生版本不得沿用。
-- OFL 明确允许再分发，因此这两个字体文件可以留在仓库中。
-- 如果你用小工具把字体换成了其他字体（例如微软雅黑），**生成的产物只能自用，不要随补丁分发** —— 系统自带字体受商业版权保护。
+- 字体经过裁剪，属于衍生版本，所以改用了 `NOLF CN` 开头的名称，没有使用保留字体名称。
+- OFL 允许再分发，但字体不能单独出售。
 
 ## 4. 译文 —— 两列两种性质
 

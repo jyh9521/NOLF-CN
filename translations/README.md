@@ -18,13 +18,13 @@ id	language	english	chinese
 - `%1!s!`、`%2!d!` 等占位符会在游戏运行时被替换为玩家名、数字等动态内容，**必须原样保留，且顺序不能调换**
 - 部分条目中英文保持一致（例如 `60 FPS`、`4:3`），属于有意保留
 
-## 改完之后如何打包
+## 换行
 
-使用发布包里的 `NOLF_CN_TextPacker.exe`（或三合一玩家小工具 `NOLF_CN_Toolkit.exe`）重新导入，或者运行构建脚本：
+正文会按界面宽度自动换行，只在需要分段时写 `\n`。
 
-```bat
-tools\build_release_package.cmd "C:\Games\NOLF"
-```
+## 改完之后
+
+重新运行构建脚本，见[重建指南](../docs/REBUILD.md)。
 
 ## 关于 `english` 列
 

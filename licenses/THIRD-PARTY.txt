@@ -1,0 +1,37 @@
+﻿第三方组件
+
+字体
+  SANSBOLD.TTF, SANSBLACK.TTF: 由 Noto Sans SC 修改并改名
+    (c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+  SERIFBLACK.TTF: 由 Noto Serif SC 修改并改名
+    (c) 2017-2024 Adobe (http://www.adobe.com/).
+  TITLE.TTF: 由 ZCOOL QingKe HuangYou 修改并改名
+    Copyright 2018 The ZCOOL QingKe HuangYou Project Authors
+    (https://www.github.com/googlefonts/zcool-qingke-huangyou)
+  许可：SIL Open Font License 1.1，见 OFL.txt
+
+NOLF Modernizer (MODERNIZER.REZ, D3DIM700.DLL, NOLF_CN.REZ 里的 CSHELL.DLL)
+  https://github.com/haekb/nolf1-modernizer
+  受 NO ONE LIVES FOREVER Source Code v1.003 的最终用户许可协议约束
+
+dinputto8 (dinput.dll)
+  https://github.com/elishacloud/dinputto8
+  Copyright (C) 2025 Elisha Riedlinger
+
+SDL2 (SDL2.dll)
+  https://www.libsdl.org/
+  This software is provided 'as-is', without any express or implied
+  warranty.  In no event will the authors be held liable for any damages
+  arising from the use of this software.
+  
+  Permission is granted to anyone to use this software for any purpose,
+  including commercial applications, and to alter it and redistribute it
+  freely, subject to the following restrictions:
+  
+  1. The origin of this software must not be misrepresented; you must not
+     claim that you wrote the original software. If you use this software
+     in a product, an acknowledgment in the product documentation would be
+     appreciated but is not required.
+  2. Altered source versions must be plainly marked as such, and must not be
+     misrepresented as being the original software.
+  3. This notice may not be removed or altered from any source distribution.

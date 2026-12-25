@@ -1,0 +1,2643 @@
+diff --git a/LT2/lithshared/ltguimgr/ltguifont.h b/LT2/lithshared/ltguimgr/ltguifont.h
+index c52d49a..59d53c8 100644
+--- a/LT2/lithshared/ltguimgr/ltguifont.h
++++ b/LT2/lithshared/ltguimgr/ltguifont.h
+@@ -71,7 +71,7 @@ public:
+ 
+ protected:
+     ILTClient   *m_pClientDE;   // Pointer to the client interface
+-	LithFont	*m_pLithFont;	// Pointer to the bitmap font (2)
++	class AtlasText	*m_pText;	// Implementation, see AtlasFont.cpp (same layout as the prebuilt library)
+ 	int			m_nFontHeight;	// The height passed in when creating an engine font.
+     static LTBOOL    s_bWrapUseSpaces;   // TRUE if the wrapping method is to use a space as a word separator
+ };
+diff --git a/NOLF/ClientShellDLL/AtlasFont.cpp b/NOLF/ClientShellDLL/AtlasFont.cpp
+new file mode 100644
+index 0000000..45ecc9a
+--- /dev/null
++++ b/NOLF/ClientShellDLL/AtlasFont.cpp
+@@ -0,0 +1,737 @@
++// AtlasFont.cpp: implementation of CLTGUIFont on top of a glyph atlas.
++//
++// This file replaces the prebuilt CLTGUIFont of LTGUIMgr, which only knows PCX bitmap
++// fonts (ASCII only) and GDI engine fonts (a new system memory surface for every string
++// and every frame).  Here each glyph is rasterized once, at the size it has on the
++// screen, and stored in texture pages.  Text on the screen is drawn as textured quads,
++// text on off-screen surfaces is blended straight into the pixels.
++//
++// Strings are UTF-8: the application manifest sets the process code page to 65001.
++
++#include "stdafx.h"
++#include "LTGUIMgr.h"
++#include "UICanvas.h"
++#include <math.h>
++#include <vector>
++#include <memory>
++
++LTBOOL CLTGUIFont::s_bWrapUseSpaces = LTTRUE;
++
++namespace
++{
++	const int	kPageSize	= 256;		// the renderer splits larger surfaces anyway
++	const float	kEmRatio	= 0.875f;	// size of the em square relative to the line height
++	const float	kBaseline	= 0.86f;	// baseline position inside the em square
++
++	// ------------------------------------------------------------------- //
++	// Font faces: one per file, shared by all CLTGUIFont objects
++
++	struct FontFace
++	{
++		std::string		sFile;
++		std::wstring	sFamily;
++		HANDLE			hResource;
++	};
++
++	struct Glyph
++	{
++		int		nPage;				// -1: nothing to draw
++		int		nSrcX, nSrcY;		// position in the page
++		int		nWidth, nHeight;
++		int		nOffX, nOffY;		// top-left corner relative to pen position / top of the em square
++		int		nAdvance;
++		std::vector<uint8> alpha;	// coverage 0-255, used for off-screen text
++	};
++
++	// A face at one pixel size
++	struct FontSize
++	{
++		HFONT	hFont;
++		HFONT	hFallback;
++		HFONT	hSystem;
++		int		nEm;
++		std::unordered_map<uint32, Glyph> glyphs;
++	};
++
++	struct Page
++	{
++		HSURFACE	hSurf;
++		int			nX, nY, nRow;	// shelf packing
++		bool		bDirty;
++	};
++
++	HDC									s_hDC = NULL;
++	std::vector<std::unique_ptr<FontFace>>	s_Faces;
++	std::map<std::pair<int, int>, FontSize>	s_Sizes;	// (face, em) -> glyphs
++	std::vector<Page>					s_Pages;
++	CanvasScale							s_AtlasScale = { 0.0f, 0.0f };
++
++	uint32 BE16(const uint8 *p) { return (p[0] << 8) | p[1]; }
++	uint32 BE32(const uint8 *p) { return (BE16(p) << 16) | BE16(p + 2); }
++
++	// GDI selects fonts by family name, read it from the 'name' table
++	std::wstring FamilyName(const std::vector<uint8> &font)
++	{
++		std::wstring sName;
++		if (font.size() < 12) return sName;
++		uint32 nTables = BE16(&font[4]);
++		for (uint32 i = 0; i < nTables && 12 + (i + 1) * 16 <= font.size(); i++)
++		{
++			const uint8 *pRec = &font[12 + i * 16];
++			if (memcmp(pRec, "name", 4)) continue;
++			uint32 nOff = BE32(pRec + 8), nLen = BE32(pRec + 12);
++			if (nLen < 6 || nOff > font.size() || nLen > font.size() - nOff) return sName;
++			const uint8 *pTab = &font[nOff];
++			uint32 nCount = BE16(pTab + 2), nStr = BE16(pTab + 4);
++			for (uint32 n = 0; n < nCount && 6 + (n + 1) * 12 <= nLen; n++)
++			{
++				const uint8 *r = pTab + 6 + n * 12;
++				uint32 nSize = BE16(r + 8), nPos = nStr + BE16(r + 10);
++				// Windows platform, English (US), font family
++				if (BE16(r) != 3 || BE16(r + 4) != 0x409 || BE16(r + 6) != 1 || nPos + nSize > nLen) continue;
++				for (uint32 c = 0; c + 1 < nSize; c += 2) sName += (wchar_t)BE16(pTab + nPos + c);
++				return sName;
++			}
++		}
++		return sName;
++	}
++
++	int LoadFace(const char *pszFile)
++	{
++		for (size_t i = 0; i < s_Faces.size(); i++)
++			if (!stricmp(s_Faces[i]->sFile.c_str(), pszFile)) return (int)i;
++
++		ILTStream *pStream = LTNULL;
++		if (g_pLTClient->OpenFile((char*)pszFile, &pStream) != LT_OK || !pStream)
++		{
++			SDL_Log("AtlasFont: cannot open %s", pszFile);
++			return -1;
++		}
++		unsigned long nLen = 0;
++		pStream->GetLen(&nLen);
++		std::vector<uint8> data(nLen);
++		if (nLen) pStream->Read(&data[0], nLen);
++		pStream->Release();
++
++		std::unique_ptr<FontFace> pFace(new FontFace);
++		pFace->sFile = pszFile;
++		pFace->sFamily = FamilyName(data);
++		DWORD nFonts = 0;
++		pFace->hResource = nLen ? AddFontMemResourceEx(&data[0], nLen, NULL, &nFonts) : NULL;
++		if (!pFace->hResource || pFace->sFamily.empty())
++		{
++			SDL_Log("AtlasFont: %s is not a usable font", pszFile);
++			if (pFace->hResource) RemoveFontMemResourceEx(pFace->hResource);
++			return -1;
++		}
++		if (!s_hDC) s_hDC = CreateCompatibleDC(NULL);
++		s_Faces.push_back(std::move(pFace));
++		return (int)s_Faces.size() - 1;
++	}
++
++	HFONT MakeFont(const wchar_t *pszFamily, int nEm)
++	{
++		return CreateFontW(-nEm, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_TT_PRECIS,
++						   CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, pszFamily);
++	}
++
++	void ClearAtlas()
++	{
++		for (auto &it : s_Sizes)
++		{
++			DeleteObject(it.second.hFont);
++			if (it.second.hFallback) DeleteObject(it.second.hFallback);
++			if (it.second.hSystem) DeleteObject(it.second.hSystem);
++		}
++		s_Sizes.clear();
++		for (Page &page : s_Pages) g_pLTClient->DeleteSurface(page.hSurf);
++		s_Pages.clear();
++	}
++
++	bool Place(Glyph &g)
++	{
++		if (g.nWidth + 2 > kPageSize || g.nHeight + 2 > kPageSize) return false;
++
++		Page *pPage = s_Pages.empty() ? LTNULL : &s_Pages.back();
++		if (pPage && pPage->nX + g.nWidth + 1 > kPageSize)
++		{
++			pPage->nX = 1;
++			pPage->nY += pPage->nRow + 1;
++			pPage->nRow = 0;
++		}
++		if (!pPage || pPage->nY + g.nHeight + 1 > kPageSize)
++		{
++			Page page = { UICanvas::CreateDeviceSurface(kPageSize, kPageSize), 1, 1, 0, true };
++			if (!page.hSurf) return false;
++			UICanvas::Pixels px;
++			if (!UICanvas::Lock(page.hSurf, px))
++			{
++				g_pLTClient->DeleteSurface(page.hSurf);
++				return false;
++			}
++			for (int y = 0; y < px.nHeight; y++) memset(px.pBits + y * px.nPitch, 0, px.nWidth * px.nBytes);
++			UICanvas::Unlock(page.hSurf);
++			s_Pages.push_back(page);
++			pPage = &s_Pages.back();
++		}
++
++		UICanvas::Pixels px;
++		if (!UICanvas::Lock(pPage->hSurf, px)) return false;
++		for (int y = 0; y < g.nHeight; y++)
++			for (int x = 0; x < g.nWidth; x++)
++				UICanvas::BlendPixel(px, pPage->nX + x, pPage->nY + y, 0xFFFFFF, g.alpha[y * g.nWidth + x]);
++		UICanvas::Unlock(pPage->hSurf);
++
++		g.nPage = (int)s_Pages.size() - 1;
++		g.nSrcX = pPage->nX;
++		g.nSrcY = pPage->nY;
++		pPage->nX += g.nWidth + 1;
++		if (g.nHeight > pPage->nRow) pPage->nRow = g.nHeight;
++		pPage->bDirty = true;
++		return true;
++	}
++
++	const Glyph& GetGlyph(FontSize &size, uint32 cp)
++	{
++		auto it = size.glyphs.find(cp);
++		if (it != size.glyphs.end()) return it->second;
++
++		Glyph &g = size.glyphs[cp];
++		g.nPage = -1;
++		g.nSrcX = g.nSrcY = g.nWidth = g.nHeight = g.nOffX = g.nOffY = g.nAdvance = 0;
++		if (cp < 32 || cp > 0xFFFF) return g;
++
++		wchar_t wc = (wchar_t)cp;
++		WORD nIndex = 0xFFFF;
++		SelectObject(s_hDC, size.hFont);
++		if (GetGlyphIndicesW(s_hDC, &wc, 1, &nIndex, GGI_MARK_NONEXISTING_GLYPHS) == GDI_ERROR || nIndex == 0xFFFF)
++		{
++			// The first face covers all of GB 2312, player names may need more than that
++			if (!size.hFallback) size.hFallback = MakeFont(s_Faces[0]->sFamily.c_str(), size.nEm);
++			SelectObject(s_hDC, size.hFallback);
++			if (GetGlyphIndicesW(s_hDC, &wc, 1, &nIndex, GGI_MARK_NONEXISTING_GLYPHS) == GDI_ERROR || nIndex == 0xFFFF)
++			{
++				if (!size.hSystem) size.hSystem = MakeFont(L"Microsoft YaHei", size.nEm);
++				SelectObject(s_hDC, size.hSystem);
++			}
++		}
++
++		GLYPHMETRICS gm;
++		MAT2 mat = { { 0, 1 }, { 0, 0 }, { 0, 0 }, { 0, 1 } };
++		DWORD nBytes = GetGlyphOutlineW(s_hDC, wc, GGO_GRAY8_BITMAP, &gm, 0, NULL, &mat);
++		if (nBytes == GDI_ERROR) return g;
++		g.nAdvance = gm.gmCellIncX;
++		if (!nBytes) return g;
++
++		std::vector<uint8> bits(nBytes);
++		if (GetGlyphOutlineW(s_hDC, wc, GGO_GRAY8_BITMAP, &gm, nBytes, &bits[0], &mat) == GDI_ERROR) return g;
++
++		g.nWidth  = gm.gmBlackBoxX;
++		g.nHeight = gm.gmBlackBoxY;
++		g.nOffX   = gm.gmptGlyphOrigin.x;
++		g.nOffY   = (int)floorf(size.nEm * kBaseline + 0.5f) - gm.gmptGlyphOrigin.y;
++		g.alpha.resize(g.nWidth * g.nHeight);
++		int nPitch = (g.nWidth + 3) & ~3;
++		for (int y = 0; y < g.nHeight; y++)
++			for (int x = 0; x < g.nWidth; x++)
++				g.alpha[y * g.nWidth + x] = (uint8)(bits[y * nPitch + x] * 255 / 64);
++
++		Place(g);
++		return g;
++	}
++
++	// ------------------------------------------------------------------- //
++	// Text layout.  All widths are in glyph pixels.
++
++	struct Char
++	{
++		uint32	cp;
++		int		nByte;		// offset in the original string
++	};
++
++	struct Line
++	{
++		int		nFirst;
++		int		nCount;
++		int		nWidth;
++	};
++
++	void Decode(const char *psz, std::vector<Char> &out)
++	{
++		const uint8 *p = (const uint8*)(psz ? psz : "");
++		for (int i = 0; p[i]; )
++		{
++			Char c = { p[i], i };
++			int nExtra = 0;
++			if      (p[i] >= 0xF0 && p[i] < 0xF8) { nExtra = 3; c.cp = p[i] & 0x07; }
++			else if (p[i] >= 0xE0 && p[i] < 0xF0) { nExtra = 2; c.cp = p[i] & 0x0F; }
++			else if (p[i] >= 0xC0 && p[i] < 0xE0) { nExtra = 1; c.cp = p[i] & 0x1F; }
++			else if (p[i] >= 0x80) c.cp = '?';
++			i++;
++			for (int n = 0; n < nExtra; n++)
++			{
++				if ((p[i] & 0xC0) != 0x80) { c.cp = '?'; break; }	// truncated sequence
++				c.cp = (c.cp << 6) | (p[i++] & 0x3F);
++			}
++			if (c.cp != '\r') out.push_back(c);
++		}
++	}
++
++	bool IsWide(uint32 c)
++	{
++		return (c >= 0x2E80 && c <= 0x9FFF) || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFF00 && c <= 0xFFEF)
++			|| c == 0x2014 || c == 0x2026 || (c >= 0x2018 && c <= 0x201D);
++	}
++
++	bool Contains(const wchar_t *pszSet, uint32 c) { return c && c <= 0xFFFF && wcschr(pszSet, (wchar_t)c) != NULL; }
++
++	// Line breaks are allowed after spaces and around wide characters, except where Chinese
++	// typesetting forbids them.
++	bool CanBreak(uint32 a, uint32 b)
++	{
++		if (b == ' ') return false;
++		if (a == ' ') return true;
++		if (!IsWide(a) && !IsWide(b)) return a == '-' && b != '-' && !(b >= '0' && b <= '9');
++		if (a == b && (a == 0x2014 || a == 0x2026)) return false;
++		if (Contains(L"\u3001\u3002\uFF0C\uFF0E\uFF1A\uFF1B\uFF01\uFF1F\u2026\u2014\u00B7\uFF5E\u300B\u3009\u300D\u300F\u3011\u3015\uFF09\u2019\u201D\uFF05,.:;!?)]}%", b)) return false;
++		if (Contains(L"\u300A\u3008\u300C\u300E\u3010\u3014\uFF08\u2018\u201C([{$", a)) return false;
++		return true;
++	}
++
++	struct TextLayout
++	{
++		std::vector<Char>	chars;
++		std::vector<Line>	lines;
++		int					nWidth;		// widest line
++	};
++
++	void EndLine(FontSize &size, TextLayout &tl, int nFirst, int nEnd, int nSpace)
++	{
++		Line line = { nFirst, nEnd - nFirst, 0 };
++		int nVisible = line.nCount;
++		while (nVisible > 0 && tl.chars[nFirst + nVisible - 1].cp == ' ') nVisible--;
++		for (int i = 0; i < nVisible; i++) line.nWidth += GetGlyph(size, tl.chars[nFirst + i].cp).nAdvance + (i ? nSpace : 0);
++		if (line.nWidth > tl.nWidth) tl.nWidth = line.nWidth;
++		tl.lines.push_back(line);
++	}
++
++	void LayoutText(FontSize &size, const char *psz, int nMaxWidth, int nSpace, TextLayout &tl)
++	{
++		Decode(psz, tl.chars);
++		tl.nWidth = 0;
++
++		int nFirst = 0, nBreak = -1, x = 0, nCount = (int)tl.chars.size();
++		for (int i = 0; i < nCount; i++)
++		{
++			uint32 c = tl.chars[i].cp;
++			if (c == '\n')
++			{
++				EndLine(size, tl, nFirst, i, nSpace);
++				nFirst = i + 1; nBreak = -1; x = 0;
++				continue;
++			}
++			if (i > nFirst && CanBreak(tl.chars[i - 1].cp, c)) nBreak = i;
++
++			x += GetGlyph(size, c).nAdvance + (i > nFirst ? nSpace : 0);
++			if (nMaxWidth > 0 && x > nMaxWidth && c != ' ' && i > nFirst)
++			{
++				int nNext = nBreak > nFirst ? nBreak : i;
++				EndLine(size, tl, nFirst, nNext, nSpace);
++				nFirst = nNext; nBreak = -1; x = 0;
++				i = nNext - 1;		// measure the rest again on the new line
++			}
++		}
++		if (nFirst < nCount || tl.lines.empty()) EndLine(size, tl, nFirst, nCount, nSpace);
++	}
++
++	// ------------------------------------------------------------------- //
++	// Drawing
++
++	struct Quad
++	{
++		const Glyph	*pGlyph;
++		LTRect		rcDest;
++	};
++
++	class TextTarget
++	{
++	public:
++		TextTarget(HSURFACE hDest) : m_hDest(hDest), m_bScreen(UICanvas::IsScreen(hDest) != LTFALSE)
++		{
++			UICanvas::DeviceDims(hDest, m_nWidth, m_nHeight);
++		}
++
++		void Add(const Glyph &g, int x, int y, float fStretch)
++		{
++			if (g.nPage < 0 && g.alpha.empty()) return;
++			Quad q;
++			q.pGlyph = &g;
++			q.rcDest.left	= x + (int)floorf(g.nOffX * fStretch + 0.5f);
++			q.rcDest.top	= y + g.nOffY;
++			q.rcDest.right	= q.rcDest.left + (int)floorf(g.nWidth * fStretch + 0.5f);
++			q.rcDest.bottom	= q.rcDest.top + g.nHeight;
++			if (q.rcDest.left >= m_nWidth || q.rcDest.top >= m_nHeight || q.rcDest.right <= 0 || q.rcDest.bottom <= 0) return;
++			m_Quads.push_back(q);
++		}
++
++		void Flush(HLTCOLOR color)
++		{
++			if (m_Quads.empty()) return;
++			if (m_bScreen) FlushScreen(color & 0xFFFFFF); else FlushSurface(color & 0xFFFFFF);
++			m_Quads.clear();
++		}
++
++	private:
++		void Pass(LTSurfaceBlend eBlend, HLTCOLOR color)
++		{
++			g_pLTClient->SetOptimized2DBlend(eBlend);
++			g_pLTClient->SetOptimized2DColor(color);
++			for (const Quad &q : m_Quads)
++			{
++				const Glyph &g = *q.pGlyph;
++				if (g.nPage < 0) continue;
++				UICanvas::DeviceBlit(m_hDest, s_Pages[g.nPage].hSurf, q.rcDest,
++					LTRect(g.nSrcX, g.nSrcY, g.nSrcX + g.nWidth, g.nSrcY + g.nHeight));
++			}
++		}
++
++		void FlushScreen(uint32 nColor)
++		{
++			for (Page &page : s_Pages)
++			{
++				if (!page.bDirty) continue;
++				g_pLTClient->OptimizeSurface(page.hSurf, LTNULL);
++				page.bDirty = false;
++			}
++
++			// Quads need a 2D block, open one if the caller has not
++			LTBOOL bOpened2D = !UICanvas::InOptimized2D();
++			LTBOOL bOpened3D = bOpened2D && g_pLTClient->Start3D() == LT_OK;
++			if (bOpened2D) g_pLTClient->StartOptimized2D();
++
++			// The atlas is white on black: MASK removes the background, ADD brings in the color
++			if (nColor != 0xFFFFFF) Pass(LTSURFACEBLEND_MASK, kWhite);
++			if (nColor != 0) Pass(LTSURFACEBLEND_ADD, nColor);
++
++			g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_ALPHA);
++			g_pLTClient->SetOptimized2DColor(kWhite);
++
++			if (bOpened2D) g_pLTClient->EndOptimized2D();
++			if (bOpened3D) g_pLTClient->End3D();
++		}
++
++		void FlushSurface(uint32 nColor)
++		{
++			UICanvas::Pixels px;
++			if (!UICanvas::Lock(m_hDest, px)) return;
++			for (const Quad &q : m_Quads)
++			{
++				const Glyph &g = *q.pGlyph;
++				int dw = q.rcDest.right - q.rcDest.left;
++				for (int y = 0; y < g.nHeight; y++)
++				{
++					int dy = q.rcDest.top + y;
++					if (dy < 0 || dy >= px.nHeight) continue;
++					for (int x = 0; x < dw; x++)
++					{
++						int dx = q.rcDest.left + x;
++						if (dx >= 0 && dx < px.nWidth)
++							UICanvas::BlendPixel(px, dx, dy, nColor, g.alpha[y * g.nWidth + x * g.nWidth / dw]);
++					}
++				}
++			}
++			UICanvas::Unlock(m_hDest);
++		}
++
++		HSURFACE			m_hDest;
++		bool				m_bScreen;
++		int					m_nWidth, m_nHeight;
++		std::vector<Quad>	m_Quads;
++	};
++}
++
++// ----------------------------------------------------------------------- //
++
++class AtlasText
++{
++public:
++	int		nFace;
++	int		nLineHeight;	// virtual units
++
++	// Metrics of the font on a surface with the given scale
++	struct Metrics
++	{
++		FontSize	*pSize;
++		float		fUnit;		// glyph pixels per virtual unit
++		float		fStretch;	// horizontal stretch for non-square scales (5:4 screens)
++		float		fLine;		// line height in device pixels
++		int			nTop;		// offset of the em square inside the line
++	};
++
++	Metrics Get(HSURFACE hDest)
++	{
++		CanvasScale screen = UICanvas::ScreenScale();
++		if (screen.x != s_AtlasScale.x || screen.y != s_AtlasScale.y)
++		{
++			ClearAtlas();
++			s_AtlasScale = screen;
++		}
++
++		CanvasScale s = hDest ? UICanvas::SurfaceScale(hDest) : screen;
++		Metrics m;
++		m.fStretch = s.x / s.y;
++		if (fabsf(m.fStretch - 1.0f) < 0.01f) m.fStretch = 1.0f;
++		m.fUnit = s.x / m.fStretch;
++		m.fLine = nLineHeight * s.y;
++
++		int nEm = (int)floorf(m.fLine * kEmRatio + 0.5f);
++		if (nEm < 6) nEm = 6;
++		m.nTop = ((int)m.fLine - nEm) / 2;
++
++		FontSize &size = s_Sizes[std::make_pair(nFace, nEm)];
++		if (!size.nEm)
++		{
++			size.nEm = nEm;
++			size.hFallback = size.hSystem = NULL;
++			size.hFont = MakeFont(s_Faces[nFace]->sFamily.c_str(), nEm);
++		}
++		m.pSize = &size;
++		return m;
++	}
++
++	int ToUnits(const Metrics &m, int nPixels) { return (int)ceilf(nPixels / m.fUnit - 0.001f); }
++
++	void DrawLine(TextTarget &target, const Metrics &m, const TextLayout &tl, const Line &line, float x, float y, int nChars, int nSpace)
++	{
++		int nPen = 0, nTop = (int)floorf(y + 0.5f) + m.nTop;
++		for (int i = 0; i < line.nCount && i < nChars; i++)
++		{
++			const Glyph &g = GetGlyph(*m.pSize, tl.chars[line.nFirst + i].cp);
++			target.Add(g, (int)floorf(x + nPen * m.fStretch + 0.5f), nTop, m.fStretch);
++			nPen += g.nAdvance + nSpace;
++		}
++	}
++
++	void Draw(const char *psz, HSURFACE hDest, int x, int y, int nJustify, int nWidth, HLTCOLOR color)
++	{
++		if (!psz || !*psz || !hDest) return;
++		Metrics m = Get(hDest);
++		CanvasScale s = UICanvas::SurfaceScale(hDest);
++		TextLayout tl;
++		LayoutText(*m.pSize, psz, (int)(nWidth * m.fUnit), 0, tl);
++
++		TextTarget target(hDest);
++		for (size_t i = 0; i < tl.lines.size(); i++)
++		{
++			float fx = x * s.x;
++			if (nJustify == LTF_JUSTIFY_RIGHT)  fx -= tl.lines[i].nWidth * m.fStretch;
++			if (nJustify == LTF_JUSTIFY_CENTER) fx -= tl.lines[i].nWidth * m.fStretch * 0.5f;
++			DrawLine(target, m, tl, tl.lines[i], fx, y * s.y + i * m.fLine, INT_MAX, 0);
++		}
++		target.Flush(color);
++	}
++
++	LTIntPt Extents(const char *psz, int nWidth)
++	{
++		Metrics m = Get(LTNULL);
++		TextLayout tl;
++		LayoutText(*m.pSize, psz, (int)(nWidth * m.fUnit), 0, tl);
++		return LTIntPt(ToUnits(m, tl.nWidth), (int)tl.lines.size() * nLineHeight);
++	}
++
++	void DrawData(const char *psz, HSURFACE hDest, const LITHFONTDRAWDATA &dd, int x, int y, LITHFONTSAVEDATA *pSave);
++};
++
++// Draws text with the extended options.  With LTF_DRAW_TIMED the letters appear one after
++// the other; LTF_EXTRA_LOCKLAST keeps the current line at (x, y) and pushes the older
++// lines up, scrolling them smoothly when LTF_TIMED_SCROLL is set.
++void AtlasText::DrawData(const char *psz, HSURFACE hDest, const LITHFONTDRAWDATA &dd, int x, int y, LITHFONTSAVEDATA *pSave)
++{
++	if (!psz || !hDest) return;
++	Metrics m = Get(hDest);
++	CanvasScale s = UICanvas::SurfaceScale(hDest);
++	int nSpace = (int)(dd.nLetterSpace * m.fUnit);
++	TextLayout tl;
++	LayoutText(*m.pSize, psz, (dd.dwFlags & LTF_DRAW_FORMATTED) ? (int)(dd.dwFormatWidth * m.fUnit) : 0, nSpace, tl);
++
++	int nLines = (int)tl.lines.size();
++	int nLast = nLines - 1, nLastChars = INT_MAX;
++	float fScroll = 0.0f;
++	uint8 nState = LTF_STATE_DRAW;
++
++	bool bTimed = (dd.dwFlags & LTF_DRAW_TIMED) && pSave;
++	if (bTimed)
++	{
++		LTFLOAT fNow = g_pLTClient->GetTime();
++		if (!pSave->szPrevString)
++		{
++			// Callers restart the animation by clearing the previous string.  Only its address is
++			// kept as a marker, it is never read.
++			pSave->szPrevString = (char*)psz;
++			pSave->fStartDrawTime = fNow;
++		}
++		float t = fNow - pSave->fStartDrawTime;
++		float fLetter = (dd.dwFlags & LTF_TIMED_LETTERS) ? dd.fLetterDelay : 0.0f;
++		float fDelay  = (dd.dwFlags & LTF_TIMED_LINES)   ? dd.fLineDelay : 0.0f;
++		float fMove   = (dd.dwFlags & LTF_TIMED_SCROLL)  ? dd.fLineScrollTime : 0.0f;
++
++		nState = LTF_STATE_DRAW_FINISHED;
++		for (int i = 0; i < nLines; i++)
++		{
++			float fType = tl.lines[i].nCount * fLetter;
++			if (t < fType)
++			{
++				nLast = i; nLastChars = (int)(t / fLetter) + 1; nState = LTF_STATE_DRAW_UPDATING;
++				break;
++			}
++			t -= fType;
++			if (i == nLines - 1) break;
++			if (t < fDelay) { nLast = i; nState = LTF_STATE_DRAW_LINE_DELAY; break; }
++			t -= fDelay;
++			if (t < fMove)  { nLast = i; fScroll = t / fMove; nState = LTF_STATE_DRAW_SCROLLING; break; }
++			t -= fMove;
++		}
++	}
++	if (pSave)
++	{
++		pSave->byLastState = nState;
++		pSave->lfFD.nNumChars = (uint32)tl.chars.size();
++		pSave->lfFD.nNumLines = nLines;
++	}
++
++	float fLine = m.fLine + dd.nLineSpace * s.y;
++	float fx = x * s.x, fy = y * s.y;
++	if (dd.dwFlags & LTF_USE_OFFSETS) { fx += dd.nXOffset * s.x; fy += dd.nYOffset * s.y; }
++	if (dd.dwFlags & LTF_EXTRA_LOCKLAST) fy -= (nLast + fScroll) * fLine;
++
++	TextTarget target(hDest);
++	for (int i = 0; i <= nLast; i++)
++	{
++		float lx = fx;
++		if (dd.byJustify == LTF_JUSTIFY_RIGHT)  lx -= tl.lines[i].nWidth * m.fStretch;
++		if (dd.byJustify == LTF_JUSTIFY_CENTER) lx -= tl.lines[i].nWidth * m.fStretch * 0.5f;
++		DrawLine(target, m, tl, tl.lines[i], lx, fy + i * fLine, i == nLast ? nLastChars : INT_MAX, nSpace);
++	}
++	target.Flush(dd.hColor);
++}
++
++// ----------------------------------------------------------------------- //
++
++CLTGUIFont::CLTGUIFont() : m_pClientDE(LTNULL), m_pText(LTNULL), m_nFontHeight(0) {}
++
++CLTGUIFont::~CLTGUIFont() { Term(); }
++
++// szFontName is the path of a TrueType/OpenType file, nHeight the line height in virtual units
++LTBOOL CLTGUIFont::Init(ILTClient *pClientDE, LITHFONTCREATESTRUCT *lfCS)
++{
++	Term();
++	if (!pClientDE || !lfCS || !lfCS->szFontName || lfCS->nHeight <= 0) return LTFALSE;
++
++	int nFace = LoadFace(lfCS->szFontName);
++	if (nFace < 0) return LTFALSE;
++
++	m_pClientDE = pClientDE;
++	m_nFontHeight = lfCS->nHeight;
++	m_pText = new AtlasText;
++	m_pText->nFace = nFace;
++	m_pText->nLineHeight = lfCS->nHeight;
++	return LTTRUE;
++}
++
++void CLTGUIFont::Term()
++{
++	delete m_pText;
++	m_pText = LTNULL;
++}
++
++void CLTGUIFont::Draw(HSTRING hString, HSURFACE hDest, int x, int y, int justify, HLTCOLOR color)
++{
++	if (hString) Draw(m_pClientDE->GetStringData(hString), hDest, x, y, justify, color);
++}
++
++void CLTGUIFont::Draw(char *szString, HSURFACE hDest, int x, int y, int justify, HLTCOLOR color)
++{
++	if (m_pText) m_pText->Draw(szString, hDest, x, y, justify, 0, color);
++}
++
++void CLTGUIFont::DrawFormat(HSTRING hString, HSURFACE hDest, int x, int y, int nWidth, HLTCOLOR color)
++{
++	if (hString) DrawFormat(m_pClientDE->GetStringData(hString), hDest, x, y, nWidth, color);
++}
++
++void CLTGUIFont::DrawFormat(char *szString, HSURFACE hDest, int x, int y, int nWidth, HLTCOLOR color)
++{
++	if (m_pText) m_pText->Draw(szString, hDest, x, y, LTF_JUSTIFY_LEFT, nWidth, color);
++}
++
++void CLTGUIFont::Draw(HSTRING hString, HSURFACE hDest, LITHFONTDRAWDATA *lfDD, int x, int y, LITHFONTSAVEDATA *lfSD)
++{
++	if (hString) Draw(m_pClientDE->GetStringData(hString), hDest, lfDD, x, y, lfSD);
++}
++
++void CLTGUIFont::Draw(char *szString, HSURFACE hDest, LITHFONTDRAWDATA *lfDD, int x, int y, LITHFONTSAVEDATA *lfSD)
++{
++	if (m_pText && lfDD) m_pText->DrawData(szString, hDest, *lfDD, x, y, lfSD);
++}
++
++LTIntPt CLTGUIFont::GetTextExtents(HSTRING hString)
++{
++	return GetTextExtentsFormat(hString, 0);
++}
++
++LTIntPt CLTGUIFont::GetTextExtentsFormat(HSTRING hString, int nWidth)
++{
++	if (!m_pText || !hString) return LTIntPt(0, 0);
++	return m_pText->Extents(m_pClientDE->GetStringData(hString), nWidth);
++}
++
++// Indices are byte offsets
++LTIntPt CLTGUIFont::GetPositionFromIndex(HSTRING hString, int nIndex, int nWidth)
++{
++	LTIntPt pt(0, 0);
++	if (!m_pText || !hString) return pt;
++
++	AtlasText::Metrics m = m_pText->Get(LTNULL);
++	TextLayout tl;
++	LayoutText(*m.pSize, m_pClientDE->GetStringData(hString), nWidth > 0 ? (int)(nWidth * m.fUnit) : 0, 0, tl);
++	int nPen = 0;
++	for (size_t l = 0; l < tl.lines.size(); l++)
++	{
++		const Line &line = tl.lines[l];
++		nPen = 0;
++		pt.y = (int)l * m_nFontHeight;
++		for (int i = 0; i < line.nCount; i++)
++		{
++			const Char &c = tl.chars[line.nFirst + i];
++			if (c.nByte >= nIndex) { pt.x = m_pText->ToUnits(m, nPen); return pt; }
++			nPen += GetGlyph(*m.pSize, c.cp).nAdvance;
++		}
++	}
++	pt.x = m_pText->ToUnits(m, nPen);
++	return pt;
++}
++
++int CLTGUIFont::GetIndexFromPosition(HSTRING hString, int x, int y)
++{
++	if (!m_pText || !hString || x < 0 || y < 0) return -1;
++
++	AtlasText::Metrics m = m_pText->Get(LTNULL);
++	TextLayout tl;
++	LayoutText(*m.pSize, m_pClientDE->GetStringData(hString), 0, 0, tl);
++	int l = y / m_nFontHeight;
++	if (l >= (int)tl.lines.size()) return -1;
++	int nPen = 0;
++	for (int i = 0; i < tl.lines[l].nCount; i++)
++	{
++		const Char &c = tl.chars[tl.lines[l].nFirst + i];
++		nPen += GetGlyph(*m.pSize, c.cp).nAdvance;
++		if (x * m.fUnit < nPen) return c.nByte;
++	}
++	return -1;
++}
++
++int CLTGUIFont::GetHeight() { return m_nFontHeight; }
++
++// Text surfaces are white on black and blended, never color keyed
++LTBOOL CLTGUIFont::IsChromaKeyed() { return LTFALSE; }
++LTBOOL CLTGUIFont::IsSystemFont() { return LTFALSE; }
+diff --git a/NOLF/ClientShellDLL/BaseFolder.cpp b/NOLF/ClientShellDLL/BaseFolder.cpp
+index 0d62730..0092db6 100644
+--- a/NOLF/ClientShellDLL/BaseFolder.cpp
++++ b/NOLF/ClientShellDLL/BaseFolder.cpp
+@@ -11,6 +11,7 @@
+ #include "GameClientShell.h"
+ #include "ClientRes.h"
+ #include "SDL.h"
++#include "EditCtrl.h"
+ 
+ extern CGameClientShell* g_pGameClientShell;
+ extern VarTrack g_vtUseGOTYMenu;
+@@ -1452,7 +1453,7 @@ CLTGUIEditCtrl* CBaseFolder::CreateEditCtrl(HSTRING hDescription, uint32 command
+ 									int	nTextOffset, LTBOOL bFixed, CLTGUIFont *pFont)
+ {
+ 
+-	CLTGUIEditCtrl* pCtrl=debug_new(CLTGUIEditCtrl);
++	CLTGUIEditCtrl* pCtrl=debug_new(CEditCtrl);
+ 
+     if (pFont == LTNULL)
+ 		pFont = GetDefaultFont();
+diff --git a/NOLF/ClientShellDLL/ClientShellDLL.vcxproj b/NOLF/ClientShellDLL/ClientShellDLL.vcxproj
+index 3ed9b03..06c9e20 100644
+--- a/NOLF/ClientShellDLL/ClientShellDLL.vcxproj
++++ b/NOLF/ClientShellDLL/ClientShellDLL.vcxproj
+@@ -1,4 +1,4 @@
+-<?xml version="1.0" encoding="utf-8"?>
++﻿<?xml version="1.0" encoding="utf-8"?>
+ <Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+   <ItemGroup Label="ProjectConfigurations">
+     <ProjectConfiguration Include="Debug|Win32">
+@@ -481,6 +481,9 @@ call "D:\GameDev\no-one-lives-forever-master\NOLF\_after_build_debug.bat"</Comma
+     <ClCompile Include="ObjEditMgr.cpp" />
+     <ClCompile Include="ObjSpriteFX.cpp" />
+     <ClCompile Include="OptimizedRenderer.cpp" />
++    <ClCompile Include="UICanvas.cpp" />
++    <ClCompile Include="EditCtrl.cpp" />
++    <ClCompile Include="AtlasFont.cpp" />
+     <ClCompile Include="ParticleExplosionFX.cpp" />
+     <ClCompile Include="ParticleShowerFX.cpp" />
+     <ClCompile Include="ParticleSystemFX.cpp" />
+diff --git a/NOLF/ClientShellDLL/ClientUtilities.cpp b/NOLF/ClientShellDLL/ClientUtilities.cpp
+index 65d264b..720a7e5 100644
+--- a/NOLF/ClientShellDLL/ClientUtilities.cpp
++++ b/NOLF/ClientShellDLL/ClientUtilities.cpp
+@@ -526,7 +526,7 @@ namespace
+ 		"F", 'F',
+ 		"G", 'G',
+ 		"H", 'H',
+-		"O", 'I',
++		"I", 'I',
+ 		"J", 'J',
+ 		"K", 'K',
+ 		"L", 'L',
+@@ -601,6 +601,35 @@ namespace
+ 	};
+ }
+ 
++// Trigger names are key names of the active keyboard layout ("Left", "Alt", "Caps Lock"...),
++// they only match the table above on some systems.  Compare with the names Windows gives.
++static int TriggerToKey(const char *pName)
++{
++	for (int k = 0; s_KeyDefs[k].m_VKCode >= 0; k++)
++	{
++		if (stricmp(s_KeyDefs[k].m_pName, pName) == 0) return s_KeyDefs[k].m_VKCode;
++	}
++
++	for (int nScan = 1; nScan < 256; nScan++)
++	{
++		char szKey[128];
++		LONG lParam = ((nScan & 0x7F) << 16) | ((nScan & 0x80) << 17);
++		if (GetKeyNameTextA(lParam, szKey, sizeof(szKey)) > 0 && stricmp(szKey, pName) == 0)
++		{
++			UINT nVK = MapVirtualKey((nScan & 0x7F) | ((nScan & 0x80) ? 0xE000 : 0), MAPVK_VSC_TO_VK_EX);
++			switch (nVK)
++			{
++				case VK_LSHIFT:		case VK_RSHIFT:		return VK_SHIFT;
++				case VK_LCONTROL:	case VK_RCONTROL:	return VK_CONTROL;
++				case VK_LMENU:		case VK_RMENU:		return VK_MENU;
++				case 0:				break;
++				default:			return (int)nVK;
++			}
++		}
++	}
++	return -1;
++}
++
+ int GetCommandKey(int nActionCode)
+ {
+ 	int nKey = -1;
+@@ -620,13 +649,7 @@ int GetCommandKey(int nActionCode)
+ 
+ 			if (pAction->nActionCode == nActionCode)
+ 			{
+-				int k = 0;
+-				while (s_KeyDefs[k].m_VKCode >= 0 && stricmp(s_KeyDefs[k].m_pName,ptr->strTriggerName) != 0)
+-				{
+-					k++;
+-				}
+-
+-				nKey = s_KeyDefs[k].m_VKCode;
++				nKey = TriggerToKey(ptr->strTriggerName);
+ 				bFound = LTTRUE;
+ 			}
+ 
+@@ -660,13 +683,7 @@ void GetCommandKeyStr(int nActionCode, char *pBuf, int nBufLen)
+ 		{
+ 			if (pAction->nActionCode == nActionCode)
+ 			{
+-				int k = 0;
+-				while (s_KeyDefs[k].m_VKCode >= 0 && stricmp(s_KeyDefs[k].m_pName,ptr->strTriggerName) != 0)
+-				{
+-					k++;
+-				}
+-
+-				strncpy(pBuf, s_KeyDefs[k].m_pName, nBufLen);
++				strncpy(pBuf, ptr->strTriggerName, nBufLen);
+ 				bFound = LTTRUE;
+ 			}
+ 
+diff --git a/NOLF/ClientShellDLL/ConsoleMgr.cpp b/NOLF/ClientShellDLL/ConsoleMgr.cpp
+index 73998c7..948b62f 100644
+--- a/NOLF/ClientShellDLL/ConsoleMgr.cpp
++++ b/NOLF/ClientShellDLL/ConsoleMgr.cpp
+@@ -2,10 +2,12 @@
+ #include "ltbasedefs.h"
+ #include "InterfaceResMgr.h"
+ #include "ConsoleMgr.h"
++#include "UICanvas.h"
+ #include "MsgIDs.h"
+ #include <algorithm>
+ 
+ #include "LTGUIMgr.h"
++#include "EditCtrl.h"
+ 
+ 
+ ConsoleMgr* g_pConsoleMgr = NULL;
+@@ -108,11 +110,8 @@ void ConsoleMgr::Init()
+ 		return;
+ 	}
+ 
+-	RMode currentMode;
+-	g_pLTClient->GetRenderMode(&currentMode);
+-
+-	m_iHeight = (int)((float)currentMode.m_Height * 0.50f);
+-	m_iWidth = (int)currentMode.m_Width;
++	m_iHeight = UICanvas::Height() / 2;
++	m_iWidth = UICanvas::Width();
+ 
+ 	// Calculate the amount of items we need to fill the space, and then minus one for our edit line.
+ 	int iLineItemLength = (int)((float)m_iHeight / (float)m_iLineSpacing) - 1;
+@@ -147,7 +146,7 @@ void ConsoleMgr::Init()
+ 
+ 	m_pEditText->SetColor(kWhite, kWhite, kWhite);
+ 	
+-	m_pEdit = debug_new(CLTGUIEditCtrl);
++	m_pEdit = debug_new(CEditCtrl);
+ 	if (!m_pEdit->Create(g_pLTClient, 1, NULL, pFont, 0, 256, NULL, m_szEdit))
+ 	{
+ 		debug_delete(m_pEdit);
+diff --git a/NOLF/ClientShellDLL/EditCtrl.cpp b/NOLF/ClientShellDLL/EditCtrl.cpp
+new file mode 100644
+index 0000000..cfec40d
+--- /dev/null
++++ b/NOLF/ClientShellDLL/EditCtrl.cpp
+@@ -0,0 +1,141 @@
++// EditCtrl.cpp: edit control and text input for UTF-8 strings
++
++#include "stdafx.h"
++#include "EditCtrl.h"
++#include "InterfaceMgr.h"
++#include <imm.h>
++#include <vector>
++
++#pragma comment(lib, "imm32.lib")
++
++extern CInterfaceMgr *g_pInterfaceMgr;
++
++static DWORD s_nLastEdit = 0;
++
++LTBOOL CEditCtrl::HandleKeyDown(int key, int rep)
++{
++	if (key == VK_BACK)
++	{
++		// Step over the tail bytes first, then remove the whole character in front of the cursor
++		char cRemoved;
++		do
++		{
++			cRemoved = (m_lpszString && m_nCursorPos > 0) ? m_lpszString[m_nCursorPos - 1] : 0;
++			CLTGUIEditCtrl::HandleKeyDown(key, rep);
++		} while ((cRemoved & 0xC0) == 0x80);
++		return LTTRUE;
++	}
++
++	LTBOOL bResult = CLTGUIEditCtrl::HandleKeyDown(key, rep);
++	if (key == VK_DELETE || key == VK_LEFT || key == VK_RIGHT)
++	{
++		while (InsideCharacter()) CLTGUIEditCtrl::HandleKeyDown(key, rep);
++	}
++	return bResult;
++}
++
++LTBOOL CEditCtrl::HandleChar(char c)
++{
++	uint8 b = (uint8)c;
++	if (b < 0x80)
++	{
++		m_nPending = 0;
++		return CLTGUIEditCtrl::HandleChar(c);
++	}
++	if (b >= 0xC0)
++	{
++		m_nPending = 0;
++		m_nNeeded = b >= 0xF0 ? 4 : b >= 0xE0 ? 3 : 2;
++	}
++	else if (!m_nPending) return LTTRUE;
++
++	m_Pending[m_nPending++] = c;
++	if (m_nPending < m_nNeeded) return LTTRUE;
++
++	// Only add the character if all of it fits
++	if (m_lpszString && (int)strlen(m_lpszString) + m_nPending < m_nBufferSize)
++	{
++		for (int i = 0; i < m_nPending; i++) AddCharacter(m_Pending[i]);	// the base HandleChar() compares signed and drops these
++	}
++	m_nPending = 0;
++	return LTTRUE;
++}
++
++void CEditCtrl::Render(HSURFACE hDestSurf)
++{
++	if (IsSelected()) s_nLastEdit = GetTickCount();
++	CLTGUIEditCtrl::Render(hDestSurf);
++}
++
++// ----------------------------------------------------------------------- //
++
++static void TypeText(const wchar_t *pText, int nLength)
++{
++	std::vector<char> text(nLength * 3);
++	int nText = WideCharToMultiByte(CP_UTF8, 0, pText, nLength, text.data(), (int)text.size(), NULL, NULL);
++	for (int i = 0; i < nText; i++) g_pInterfaceMgr->OnChar(text[i]);
++}
++
++void TextInput::Update(HWND hWnd, bool bChatting)
++{
++	bool bWanted = bChatting || (s_nLastEdit && GetTickCount() - s_nLastEdit < 250);
++	HIMC hContext = ImmGetContext(hWnd);
++	bool bActive = hContext != NULL;
++	if (hContext) ImmReleaseContext(hWnd, hContext);
++
++	if (bWanted != bActive) ImmAssociateContextEx(hWnd, NULL, bWanted ? IACE_DEFAULT : 0);
++}
++
++bool TextInput::HandleMessage(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, LRESULT &lResult)
++{
++	switch (uMsg)
++	{
++		case WM_UNICHAR:
++		{
++			// Used by input tools that send whole characters
++			lResult = (wParam == UNICODE_NOCHAR);
++			if (wParam == UNICODE_NOCHAR || wParam > 0x10FFFF) return true;
++			wchar_t wide[2] = { (wchar_t)wParam, 0 };
++			int nWide = 1;
++			if (wParam >= 0x10000)
++			{
++				wide[0] = (wchar_t)(0xD800 + ((wParam - 0x10000) >> 10));
++				wide[1] = (wchar_t)(0xDC00 + ((wParam - 0x10000) & 0x3FF));
++				nWide = 2;
++			}
++			TypeText(wide, nWide);
++			return true;
++		}
++
++		case WM_IME_COMPOSITION:
++		{
++			if (lParam & GCS_RESULTSTR)
++			{
++				// Read the text here.  As WM_CHAR it would pass through the engine's ANSI message
++				// loop, which can't carry three byte characters.
++				HIMC hContext = ImmGetContext(hWnd);
++				LONG nBytes = hContext ? ImmGetCompositionStringW(hContext, GCS_RESULTSTR, NULL, 0) : 0;
++				if (nBytes > 0)
++				{
++					std::vector<wchar_t> wide(nBytes / sizeof(wchar_t));
++					ImmGetCompositionStringW(hContext, GCS_RESULTSTR, wide.data(), nBytes);
++					TypeText(wide.data(), (int)wide.size());
++				}
++				if (hContext) ImmReleaseContext(hWnd, hContext);
++				lParam &= ~GCS_RESULTSTR;
++				if (!lParam) { lResult = 0; return true; }
++			}
++		}
++		// fall through
++		case WM_IME_SETCONTEXT:
++		case WM_IME_STARTCOMPOSITION:
++		case WM_IME_ENDCOMPOSITION:
++		case WM_IME_NOTIFY:
++		{
++			// Leave the composition and candidate windows to the system
++			lResult = IsWindowUnicode(hWnd) ? DefWindowProcW(hWnd, uMsg, wParam, lParam) : DefWindowProcA(hWnd, uMsg, wParam, lParam);
++			return true;
++		}
++	}
++	return false;
++}
+diff --git a/NOLF/ClientShellDLL/EditCtrl.h b/NOLF/ClientShellDLL/EditCtrl.h
+new file mode 100644
+index 0000000..93119bf
+--- /dev/null
++++ b/NOLF/ClientShellDLL/EditCtrl.h
+@@ -0,0 +1,35 @@
++// EditCtrl.h: edit control and text input for UTF-8 strings
++
++#ifndef __EDIT_CTRL_H__
++#define __EDIT_CTRL_H__
++
++#include "ltguimgr.h"
++
++// The base control works on single bytes, this one keeps multi-byte characters together
++class CEditCtrl : public CLTGUIEditCtrl
++{
++public:
++	CEditCtrl() : m_nPending(0), m_nNeeded(0) {}
++
++	virtual LTBOOL	HandleKeyDown(int key, int rep);
++	virtual LTBOOL	HandleChar(char c);
++	virtual void	Render(HSURFACE hDestSurf);
++
++private:
++	bool			InsideCharacter()	{ return m_lpszString && (m_lpszString[m_nCursorPos] & 0xC0) == 0x80; }
++
++	char			m_Pending[4];
++	int				m_nPending;
++	int				m_nNeeded;
++};
++
++namespace TextInput
++{
++	// The input method is only active while something is being typed, it would swallow game keys otherwise
++	void	Update(HWND hWnd, bool bChatting);
++
++	// Returns true if the message was handled
++	bool	HandleMessage(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, LRESULT &lResult);
++}
++
++#endif
+diff --git a/NOLF/ClientShellDLL/FolderDisplay.cpp b/NOLF/ClientShellDLL/FolderDisplay.cpp
+index 79c401b..ce0007f 100644
+--- a/NOLF/ClientShellDLL/FolderDisplay.cpp
++++ b/NOLF/ClientShellDLL/FolderDisplay.cpp
+@@ -184,7 +184,9 @@ void CFolderDisplay::SetupResolutionCtrl()
+ 	int nRendererIndex=m_pRendererCtrl->GetSelIndex();
+ 	int nResolutionIndex=m_pResolutionCtrl->GetSelIndex();
+ 
+-	// Clear the current resolutions
++	// Clear the current resolutions.  AddString() measures the selected string, so the old
++	// selection must not point past the end of the new, still growing list.
++	if (m_pResolutionCtrl->GetNumStrings() > 0) m_pResolutionCtrl->SetSelIndex(0);
+ 	m_pResolutionCtrl->RemoveAll();
+     uint32 dwOldWidth=0;
+     uint32 dwOldHeight=0;
+diff --git a/NOLF/ClientShellDLL/FolderHUD.cpp b/NOLF/ClientShellDLL/FolderHUD.cpp
+index 14a41d6..bc90166 100644
+--- a/NOLF/ClientShellDLL/FolderHUD.cpp
++++ b/NOLF/ClientShellDLL/FolderHUD.cpp
+@@ -85,7 +85,7 @@ void CFolderHUD::OnFocus(LTBOOL bFocus)
+ 	// Enter
+ 	if (bFocus) {
+ 
+-		m_fUIScale = g_vtUIScale.GetFloat(0.5f);
++		m_fUIScale = g_vtUIScale.GetFloat(0.75f);
+ 		m_nUIScale = m_fUIScale * 100;
+ 
+ 		m_bUseGOTYMenu = g_vtUseGOTYMenu.GetFloat();
+diff --git a/NOLF/ClientShellDLL/FolderLoad.cpp b/NOLF/ClientShellDLL/FolderLoad.cpp
+index e15a07c..a781407 100644
+--- a/NOLF/ClientShellDLL/FolderLoad.cpp
++++ b/NOLF/ClientShellDLL/FolderLoad.cpp
+@@ -20,7 +20,7 @@ extern CGameClientShell* g_pGameClientShell;
+ namespace
+ {
+ 	const int kMaxSave = 10;
+-	int kColumnWidth = 350;
++	int kColumnWidth = 190;
+ }
+ 
+ //////////////////////////////////////////////////////////////////////
+@@ -267,14 +267,7 @@ void CFolderLoad::ParseSaveString(char* pszSaveStr, SaveGameData *pSG, LTBOOL bU
+ 		pTimeDate = localtime (&nSeconds);
+ 		if (pTimeDate)
+ 		{
+-			if (g_pInterfaceResMgr->IsEnglish())
+-			{
+-				sprintf (pSG->szTime, "%02d/%02d/%02d %02d:%02d:%02d", pTimeDate->tm_mon + 1, pTimeDate->tm_mday, (pTimeDate->tm_year + 1900) % 100, pTimeDate->tm_hour, pTimeDate->tm_min, pTimeDate->tm_sec);
+-			}
+-			else
+-			{
+-				sprintf (pSG->szTime, "%02d/%02d/%02d %02d:%02d:%02d", pTimeDate->tm_mday, pTimeDate->tm_mon + 1, (pTimeDate->tm_year + 1900) % 100, pTimeDate->tm_hour, pTimeDate->tm_min, pTimeDate->tm_sec);
+-			}
++			sprintf (pSG->szTime, "%04d-%02d-%02d %02d:%02d", pTimeDate->tm_year + 1900, pTimeDate->tm_mon + 1, pTimeDate->tm_mday, pTimeDate->tm_hour, pTimeDate->tm_min);
+ 		}
+ 	}
+ 
+@@ -294,7 +287,7 @@ void CFolderLoad::ParseSaveString(char* pszSaveStr, SaveGameData *pSG, LTBOOL bU
+ 				else
+ 				{
+ 					HSTRING hTxt2=g_pLTClient->FormatString(IDS_SCENENUMBER,level + 1);
+-					sprintf(pSG->szUserName,"%s, %s",g_pLTClient->GetStringData(hTxt),g_pLTClient->GetStringData(hTxt2));
++					sprintf(pSG->szUserName,"%s\xEF\xBC\x8C" "%s",g_pLTClient->GetStringData(hTxt),g_pLTClient->GetStringData(hTxt2));
+ 					g_pLTClient->FreeString(hTxt2);
+ 				}
+ 				g_pLTClient->FreeString(hTxt);
+diff --git a/NOLF/ClientShellDLL/FolderMain.cpp b/NOLF/ClientShellDLL/FolderMain.cpp
+index 1b5e061..5ae018a 100644
+--- a/NOLF/ClientShellDLL/FolderMain.cpp
++++ b/NOLF/ClientShellDLL/FolderMain.cpp
+@@ -190,7 +190,7 @@ LTBOOL   CFolderMain::Render(HSURFACE hDestSurf)
+ 	{
+ 		CLTGUIFont* pFont = g_pInterfaceResMgr->GetHelpFont();
+ 
+-		pFont->Draw(m_BuildVersion, hDestSurf, (m_BuildPos.x * g_pInterfaceResMgr->GetXRatio()) + g_pInterfaceResMgr->GetXOffset(), m_BuildPos.y*g_pInterfaceResMgr->GetYRatio(), LTF_JUSTIFY_RIGHT, kBlack);
++		pFont->Draw(m_BuildVersion, hDestSurf, m_BuildPos.x + g_pInterfaceResMgr->GetXOffset(), min(m_BuildPos.y, 480 - pFont->GetHeight() - 2), LTF_JUSTIFY_RIGHT, kBlack);
+ 
+ /* font test 
+ 		pFont = g_pInterfaceResMgr->GetTitleFont();
+diff --git a/NOLF/ClientShellDLL/FolderSave.cpp b/NOLF/ClientShellDLL/FolderSave.cpp
+index f50a5ae..65395ed 100644
+--- a/NOLF/ClientShellDLL/FolderSave.cpp
++++ b/NOLF/ClientShellDLL/FolderSave.cpp
+@@ -35,7 +35,7 @@ namespace
+ 	HSTRING g_hOldName = LTNULL;
+ 	HSTRING g_hOldTime = LTNULL;
+ 
+-	int kColumnWidth = 330;
++	int kColumnWidth = 190;
+ 	int kGap = 20;
+ 
+ }
+@@ -193,14 +193,7 @@ void CFolderSave::BuildSavedLevelList()
+ 				pTimeDate = localtime (&nSeconds);
+ 				if (pTimeDate)
+ 				{
+-					if (g_pInterfaceResMgr->IsEnglish())
+-					{
+-						sprintf (strTime, "%02d/%02d/%02d %02d:%02d:%02d", pTimeDate->tm_mon + 1, pTimeDate->tm_mday, (pTimeDate->tm_year + 1900) % 100, pTimeDate->tm_hour, pTimeDate->tm_min, pTimeDate->tm_sec);
+-					}
+-					else
+-					{
+-						sprintf (strTime, "%02d/%02d/%02d %02d:%02d:%02d", pTimeDate->tm_mday, pTimeDate->tm_mon + 1, (pTimeDate->tm_year + 1900) % 100, pTimeDate->tm_hour, pTimeDate->tm_min, pTimeDate->tm_sec);
+-					}
++					sprintf (strTime, "%04d-%02d-%02d %02d:%02d", pTimeDate->tm_year + 1900, pTimeDate->tm_mon + 1, pTimeDate->tm_mday, pTimeDate->tm_hour, pTimeDate->tm_min);
+ 
+ 				}
+ 				sprintf(strWorldName,"    %s",pWorldName);
+@@ -366,7 +359,7 @@ void CFolderSave::NameSaveGame(uint32 slot, int index)
+ 			else
+ 			{
+ 				HSTRING hTxt2=g_pLTClient->FormatString(IDS_SCENENUMBER,sceneNum + 1);
+-				sprintf(m_szSaveName,"%s, %s",g_pLTClient->GetStringData(hTxt),g_pLTClient->GetStringData(hTxt2));
++				sprintf(m_szSaveName,"%s\xEF\xBC\x8C" "%s",g_pLTClient->GetStringData(hTxt),g_pLTClient->GetStringData(hTxt2));
+ 				g_pLTClient->FreeString(hTxt2);
+ 			}
+ 			g_pLTClient->FreeString(hTxt);
+diff --git a/NOLF/ClientShellDLL/FolderSave.h b/NOLF/ClientShellDLL/FolderSave.h
+index ec3b405..e4308f9 100644
+--- a/NOLF/ClientShellDLL/FolderSave.h
++++ b/NOLF/ClientShellDLL/FolderSave.h
+@@ -35,7 +35,7 @@ protected:
+ 	void	NameSaveGame(uint32 slot, int index);
+ 
+ 	CLTGUIEditCtrl		*m_pEdit;
+-	char				m_szSaveName[40];
++	char				m_szSaveName[120];
+ 
+ 
+ };
+diff --git a/NOLF/ClientShellDLL/GameClientShell.cpp b/NOLF/ClientShellDLL/GameClientShell.cpp
+index af86183..afec17b 100644
+--- a/NOLF/ClientShellDLL/GameClientShell.cpp
++++ b/NOLF/ClientShellDLL/GameClientShell.cpp
+@@ -12,6 +12,7 @@
+ 
+ #include "stdafx.h"
+ #include "GameClientShell.h"
++#include "UICanvas.h"
+ #include "MsgIds.h"
+ #include "CommandIds.h"
+ #include "WeaponModel.h"
+@@ -57,6 +58,7 @@
+ #include <SDL.h>
+ #include "ConsoleMgr.h"
+ #include "DetourMgr.h"
++#include "EditCtrl.h"
+ 
+ extern ConsoleMgr* g_pConsoleMgr;
+ 
+@@ -260,6 +262,9 @@ IClientShell* CreateClientShell(ILTClient *pClientDE)
+     g_pLTClient  = pClientDE;
+     _ASSERT(g_pLTClient);
+ 
++	// From here on all 2D coordinates are virtual units
++	UICanvas::Attach(g_pLTClient);
++
+ 	// Register our proxy functions, these will allow us to populate a list of console commands
+ 	g_pRegisterConsoleProgram = g_pLTClient->RegisterConsoleProgram;
+ 	g_pLTClient->RegisterConsoleProgram = proxyRegisterConsoleProgram;
+@@ -292,6 +297,8 @@ void DeleteClientShell(IClientShell *pInputShell)
+ 		debug_delete(((CGameClientShell*)pInputShell));
+ 	}
+ 
++	UICanvas::Detach();
++
+ 	// Unhook the AssertMgr and let the CRT handle asserts once again
+ 
+ 	CAssertMgr::Disable();
+@@ -1149,11 +1156,13 @@ uint32 CGameClientShell::OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid)
+ 	// Init new console vars
+ 	g_vtLockFPS.Init(g_pLTClient, "FramerateLock", NULL, 1.0f);
+ 	g_vtShowFPS.Init(g_pLTClient, "ShowFramerate", NULL, 0.0f);
+-	g_vtOldMouseLook.Init(g_pLTClient, "OldMouseLook", NULL, 0.0f);
++	// DirectInput takes the raw mouse input of the whole process on current Windows versions, SDL
++	// never sees any movement then.  So read the mouse through the engine by default.
++	g_vtOldMouseLook.Init(g_pLTClient, "OldMouseLook", NULL, 1.0f);
+ 	g_vtNoFunMenus.Init(g_pLTClient, "NoFunMenus", NULL, 0.0f);
+ 	g_vtLockCinematicAspectRatio.Init(g_pLTClient, "RestrictCinematicsTo4x3", NULL, 0.0f);
+ 	g_vtQuickSwitch.Init(g_pLTClient, "QuickSwitch", NULL, 0.0f);
+-	g_vtUIScale.Init(g_pLTClient, "UIScale", NULL, 0.5f);
++	g_vtUIScale.Init(g_pLTClient, "UIScale", NULL, 0.75f);
+ 	g_vtUseGOTYMenu.Init(g_pLTClient, "UseGotyMenu", NULL, 1.0f);
+ 	g_vtNoRawInput.Init(g_pLTClient, "NoRawInput", NULL, 0.0f);
+ 	g_vtConsoleBackdrop.Init(g_pLTClient, "ConsoleBackdrop", NULL, 0.0f);
+@@ -1935,6 +1944,8 @@ void CGameClientShell::Update()
+ 	// Update the interface (don't do anything if the interface mgr
+ 	// handles the update...)
+ 
++	if (g_hMainWnd) TextInput::Update(g_hMainWnd, m_InterfaceMgr.GetMessageMgr()->GetEditingState() != LTFALSE);
++
+ 	if (m_InterfaceMgr.Update())
+ 	{
+ 		// Actually this is always on top
+@@ -8741,6 +8752,9 @@ LRESULT CALLBACK HookedWindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
+ 		return 0;
+ 	}
+ 
++	LRESULT lResult;
++	if (g_pInterfaceMgr && TextInput::HandleMessage(hWnd, uMsg, wParam, lParam, lResult)) return lResult;
++
+ 	switch(uMsg)
+ 	{
+ 		HANDLE_MSG(hWnd, WM_LBUTTONUP, CGameClientShell::OnLButtonUp);
+@@ -8765,7 +8779,7 @@ void CGameClientShell::OnChar(HWND hWnd, char c, int rep)
+ 
+ void CGameClientShell::OnLButtonUp(HWND hWnd, int x, int y, UINT keyFlags)
+ {
+-	g_pInterfaceMgr->OnLButtonUp(x,y);
++	g_pInterfaceMgr->OnLButtonUp(UICanvas::FromDeviceX(x), UICanvas::FromDeviceY(y));
+ }
+ 
+ void CGameClientShell::OnLButtonDown(HWND hwnd, BOOL fDoubleClick, int x, int y, UINT keyFlags)
+@@ -8782,34 +8796,34 @@ void CGameClientShell::OnLButtonDown(HWND hwnd, BOOL fDoubleClick, int x, int y,
+ 		g_tmrDblClick.Start(.5);
+ 	}*/
+ 
+-	g_pInterfaceMgr->OnLButtonDown(x,y);
++	g_pInterfaceMgr->OnLButtonDown(UICanvas::FromDeviceX(x), UICanvas::FromDeviceY(y));
+ }
+ 
+ void CGameClientShell::OnLButtonDblClick(HWND hwnd, BOOL fDoubleClick, int x, int y, UINT keyFlags)
+ {
+-	g_pInterfaceMgr->OnLButtonDblClick(x,y);
++	g_pInterfaceMgr->OnLButtonDblClick(UICanvas::FromDeviceX(x), UICanvas::FromDeviceY(y));
+ }
+ 
+ void CGameClientShell::OnRButtonUp(HWND hwnd, int x, int y, UINT keyFlags)
+ {
+-	g_pInterfaceMgr->OnRButtonUp(x,y);
++	g_pInterfaceMgr->OnRButtonUp(UICanvas::FromDeviceX(x), UICanvas::FromDeviceY(y));
+ }
+ 
+ void CGameClientShell::OnRButtonDown(HWND hwnd, BOOL fDoubleClick, int x, int y, UINT keyFlags)
+ {
+-	g_pInterfaceMgr->OnRButtonDown(x,y);
++	g_pInterfaceMgr->OnRButtonDown(UICanvas::FromDeviceX(x), UICanvas::FromDeviceY(y));
+ }
+ 
+ void CGameClientShell::OnRButtonDblClick(HWND hwnd, BOOL fDoubleClick, int x, int y, UINT keyFlags)
+ {
+-	g_pInterfaceMgr->OnRButtonDblClick(x,y);
++	g_pInterfaceMgr->OnRButtonDblClick(UICanvas::FromDeviceX(x), UICanvas::FromDeviceY(y));
+ }
+ 
+ void CGameClientShell::OnMouseMove(HWND hwnd, int x, int y, UINT keyFlags)
+ {
+ 	//g_mouseMgr.SetMousePos(x,y);
+ 
+-	g_pInterfaceMgr->OnMouseMove(x,y);
++	g_pInterfaceMgr->OnMouseMove(UICanvas::FromDeviceX(x), UICanvas::FromDeviceY(y));
+ }
+ 
+ BOOL OnSetCursor(HWND hwnd, HWND hwndCursor, UINT codeHitTest, UINT msg)
+@@ -8882,6 +8896,14 @@ BOOL HookWindow()
+ 		ClipCursor(&wndRect);
+ 	}
+ 
++	else if ((int)g_pGameClientShell->GetScreenWidth() >= GetSystemMetrics(SM_CXSCREEN) &&
++		(int)g_pGameClientShell->GetScreenHeight() >= GetSystemMetrics(SM_CYSCREEN))
++	{
++		// A window as large as the desktop: drop the frame
++		SetWindowLong(g_hMainWnd, GWL_STYLE, WS_POPUP | WS_VISIBLE);
++		SetWindowPos(g_hMainWnd, HWND_TOP, 0, 0, g_pGameClientShell->GetScreenWidth(), g_pGameClientShell->GetScreenHeight(), SWP_FRAMECHANGED);
++	}
++
+ 	g_SDLWindow = SDL_CreateWindowFrom(g_hMainWnd);
+ 
+ 	if(g_SDLWindow) {
+diff --git a/NOLF/ClientShellDLL/InterfaceMgr.cpp b/NOLF/ClientShellDLL/InterfaceMgr.cpp
+index 4f4b647..b02dedd 100644
+--- a/NOLF/ClientShellDLL/InterfaceMgr.cpp
++++ b/NOLF/ClientShellDLL/InterfaceMgr.cpp
+@@ -2803,7 +2803,7 @@ LTBOOL CInterfaceMgr::OnKeyUp(int key)
+ 
+ void CInterfaceMgr::OnChar(char c)
+ {
+-	if (c < ' ') return;
++	if ((uint8)c < ' ') return;
+ 
+ 	if (g_pConsoleMgr->IsVisible()) {
+ 		g_pConsoleMgr->HandleChar(c);
+diff --git a/NOLF/ClientShellDLL/InterfaceResMgr.cpp b/NOLF/ClientShellDLL/InterfaceResMgr.cpp
+index ac7ef2b..7bf7377 100644
+--- a/NOLF/ClientShellDLL/InterfaceResMgr.cpp
++++ b/NOLF/ClientShellDLL/InterfaceResMgr.cpp
+@@ -6,6 +6,7 @@
+ #include "ClientRes.h"
+ #include "gameclientshell.h"
+ #include "InterfaceResMgr.h"
++#include "UICanvas.h"
+ #include "ClientButeMgr.h"
+ #include "SDL.h"
+ #include "ConsoleMgr.h"
+@@ -15,11 +16,6 @@ extern SDL_Window* g_SDLWindow;
+ extern ConsoleMgr* g_pConsoleMgr;
+ extern VarTrack g_vtUIScale;
+ 
+-namespace
+-{
+-	char g_szFontName[128];
+-}
+-
+ //////////////////////////////////////////////////////////////////////
+ // Construction/Destruction
+ //////////////////////////////////////////////////////////////////////
+@@ -34,7 +30,6 @@ CInterfaceResMgr::CInterfaceResMgr()
+ 
+     m_pTitleFont = LTNULL;
+     m_pLargeFont = LTNULL;
+-	m_pLargeHDFont = LTNULL;
+     m_pMediumFont = LTNULL;
+     m_pSmallFont = LTNULL;
+     m_pHelpFont = LTNULL;
+@@ -168,12 +163,6 @@ void CInterfaceResMgr::Term()
+ 		debug_delete(m_pLargeFont);
+         m_pLargeFont=LTNULL;
+ 	}
+-	if ( m_pLargeHDFont )
+-	{
+-		m_pLargeHDFont->Term();
+-		debug_delete(m_pLargeHDFont);
+-        m_pLargeHDFont=LTNULL;
+-	}
+ 	if ( m_pTitleFont )
+ 	{
+ 		m_pTitleFont->Term();
+@@ -404,7 +393,10 @@ void CInterfaceResMgr::HandleBorderlessWindowed()
+ 		SDL_Log("SDL_GetDesktopDisplayMode failed: %s", SDL_GetError());
+ 	}
+ 
+-	g_pLTClient->GetSurfaceDims(g_pLTClient->GetScreenSurface(), &dwScreenWidth, &dwScreenHeight);
++	RMode currentMode;
++	g_pLTClient->GetRenderMode(&currentMode);
++	dwScreenWidth = currentMode.m_Width;
++	dwScreenHeight = currentMode.m_Height;
+ 
+ 	// If res matches our desktop, borderless it!
+ 	if (dm.w == dwScreenWidth && dm.h == dwScreenHeight)
+@@ -417,263 +409,53 @@ void CInterfaceResMgr::HandleBorderlessWindowed()
+ 	SDL_SetWindowFullscreen(g_SDLWindow, 0);
+ }
+ 
++// The fonts of the interface.  Heights are line heights in virtual units and follow the
++// original bitmap fonts, the faces follow their style: bold grotesque for running text,
++// a condensed heavy face for titles and a heavy serif for the HUD numbers.
+ LTBOOL CInterfaceResMgr::InitFonts()
+ {
+-
+-
+-	m_pSmallFont = debug_new(CLTGUIFont);
+-	m_pMediumFont = debug_new(CLTGUIFont);
+-	m_pLargeFont = debug_new(CLTGUIFont);
+-	m_pHelpFont = debug_new(CLTGUIFont);
+-	m_pTitleFont = debug_new(CLTGUIFont);
+-	m_pMsgForeFont = debug_new(CLTGUIFont);
+-	m_pHUDForeFont = debug_new(CLTGUIFont);
+-	m_pAirFont = debug_new(CLTGUIFont);
+-	m_pChooserFont = debug_new(CLTGUIFont);
+-
+-	// HD Fonts
+-	m_pLargeHDFont = debug_new(CLTGUIFont);
+-
+-
+-	// Initialize the bitmap fonts if we are in english
+-	if (IsEnglish())
+-	{
+-        // ************* help font
+-		g_pLayoutMgr->GetHelpFont(g_szFontName,sizeof(g_szFontName));
+-		if (!SetupFont(m_pHelpFont))
+-		{
+-			debug_delete(m_pHelpFont);
+-            m_pHelpFont=LTNULL;
+-            return LTFALSE;
+-		}
+-        // *********** small font
+-		g_pLayoutMgr->GetSmallFontBase(g_szFontName,sizeof(g_szFontName));
+-        if (!SetupFont(m_pSmallFont))
+-		{
+-			debug_delete(m_pSmallFont);
+-            m_pSmallFont=LTNULL;
+-            return LTFALSE;
+-		}
+-
+-        // *********** medium font
+-		g_pLayoutMgr->GetMediumFontBase(g_szFontName,sizeof(g_szFontName));
+-        if (!SetupFont(m_pMediumFont))
+-		{
+-			debug_delete(m_pMediumFont);
+-            m_pMediumFont=LTNULL;
+-            return LTFALSE;
+-		}
+-
+-        // *********** Large font
+-		g_pLayoutMgr->GetLargeFontBase(g_szFontName,sizeof(g_szFontName));
+-        if (!SetupFont(m_pLargeFont))
+-		{
+-			debug_delete(m_pLargeFont);
+-            m_pLargeFont=LTNULL;
+-            return LTFALSE;
+-		}
+-
+-		//g_pLayoutMgr->GetLargeFontBase(g_szFontName,sizeof(g_szFontName));
+-		LTStrCpy(g_szFontName, "interface\\fonts\\font_large_0_hd.pcx", sizeof(g_szFontName));
+-        if (!SetupFont(m_pLargeHDFont))
+-		{
+-			debug_delete(m_pLargeHDFont);
+-            m_pLargeHDFont=LTNULL;
+-            return LTFALSE;
+-		}
+-
+-        // ************* Title font
+-		g_pLayoutMgr->GetTitleFont(g_szFontName,sizeof(g_szFontName));
+-		if (!SetupFont(m_pTitleFont))
++	#define FONT_DIR "Interface\\Fonts\\"
++	struct FontDef { CLTGUIFont **ppFont; char *pszFile; int nHeight; };
++	const FontDef fonts[] =
++	{
++		// The first face also provides the characters missing in the others
++		{ &m_pSmallFont,	FONT_DIR "SANSBOLD.TTF",	15 },
++		{ &m_pHelpFont,		FONT_DIR "SANSBOLD.TTF",	15 },
++		{ &m_pMsgForeFont,	FONT_DIR "SANSBOLD.TTF",	18 },
++		{ &m_pMediumFont,	FONT_DIR "SANSBOLD.TTF",	19 },
++		{ &m_pLargeFont,	FONT_DIR "SANSBLACK.TTF",	26 },
++		{ &m_pTitleFont,	FONT_DIR "TITLE.TTF",		32 },
++		{ &m_pChooserFont,	FONT_DIR "SERIFBLACK.TTF",	16 },
++		{ &m_pAirFont,		FONT_DIR "SERIFBLACK.TTF",	23 },
++		{ &m_pHUDForeFont,	FONT_DIR "SERIFBLACK.TTF",	23 },
++	};
++
++	for (const FontDef &def : fonts)
++	{
++		*def.ppFont = debug_new(CLTGUIFont);
++		LITHFONTCREATESTRUCT lfCS;
++		lfCS.szFontName = def.pszFile;
++		lfCS.nHeight = def.nHeight;
++		if (!(*def.ppFont)->Init(g_pLTClient, &lfCS))
+ 		{
+-			if (!SetupFont(m_pTitleFont,LTFALSE))
+-			{
+-				debug_delete(m_pTitleFont);
+-				m_pTitleFont=LTNULL;
+-				return LTFALSE;
+-			}
+-		}
+-
+-
+-        // ************* Foreground HUD (i.e. white) HUD font
+-		g_pLayoutMgr->GetMsgForeFont(g_szFontName,sizeof(g_szFontName));
+-        if (!SetupFont(m_pMsgForeFont))
+-		{
+-			debug_delete(m_pMsgForeFont);
+-            m_pMsgForeFont=LTNULL;
+-            return LTFALSE;
+-		}
+-
+-
+-        uint32 dwFlags = LTF_INCLUDE_SYMBOLS_1 | LTF_INCLUDE_NUMBERS | LTF_INCLUDE_SYMBOLS_2;
+-        // ************* Foreground HUD (i.e. white) HUD font
+-		g_pLayoutMgr->GetHUDForeFont(g_szFontName,sizeof(g_szFontName));
+-        if (!SetupFont(m_pHUDForeFont,LTTRUE,dwFlags))
+-		{
+-			debug_delete(m_pHUDForeFont);
+-            m_pHUDForeFont=LTNULL;
+-            return LTFALSE;
+-		}
+-
+-        // ************* Air font
+-		g_pLayoutMgr->GetAirFont(g_szFontName,sizeof(g_szFontName));
+-        if (!SetupFont(m_pAirFont,LTTRUE,dwFlags)) // This is actually not used?
+-		{
+-			debug_delete(m_pAirFont);
+-            m_pAirFont=LTNULL;
+-            return LTFALSE;
+-		}
+-
+-        // ************* Weapon Chooser font
+-		g_pLayoutMgr->GetChooserFont(g_szFontName,sizeof(g_szFontName));
+-		if (!SetupFont(m_pChooserFont))
+-		{
+-			debug_delete(m_pChooserFont);
+-            m_pChooserFont=LTNULL;
+-            return LTFALSE;
++			g_pLTClient->CPrint("Cannot load font: %s", def.pszFile);
++			return LTFALSE;
+ 		}
+ 	}
+-	else
+-	{
+-        // TODO: put these into string table for localization
+-		// Initialize the engine fonts for non-english resource files
+-		if (!InitEngineFont(m_pSmallFont, IDS_SMALL_FONT_NAME, IDS_SMALL_FONT_WIDTH, IDS_SMALL_FONT_HEIGHT, LTFALSE))
+-            return LTFALSE;
+-		if (!InitEngineFont(m_pHelpFont, IDS_SMALL_FONT_NAME, IDS_SMALL_FONT_WIDTH, IDS_SMALL_FONT_HEIGHT, LTFALSE))
+-            return LTFALSE;
+-		if (!InitEngineFont(m_pMediumFont, IDS_MEDIUM_FONT_NAME, IDS_MEDIUM_FONT_WIDTH, IDS_MEDIUM_FONT_HEIGHT, LTTRUE))
+-            return LTFALSE;
+-		if (!InitEngineFont(m_pLargeFont, IDS_LARGE_FONT_NAME, IDS_LARGE_FONT_WIDTH, IDS_LARGE_FONT_HEIGHT, LTTRUE))
+-            return LTFALSE;
+-		if (!InitEngineFont(m_pTitleFont, IDS_TITLE_FONT_NAME, IDS_TITLE_FONT_WIDTH, IDS_TITLE_FONT_HEIGHT, LTTRUE))
+-            return LTFALSE;
+-		if (!InitEngineFont(m_pMsgForeFont, IDS_MEDIUM_FONT_NAME, IDS_MEDIUM_FONT_WIDTH, IDS_MEDIUM_FONT_HEIGHT, LTTRUE))
+-            return LTFALSE;
+-		if (!InitEngineFont(m_pHUDForeFont, IDS_LARGE_FONT_NAME, IDS_LARGE_FONT_WIDTH, IDS_LARGE_FONT_HEIGHT, LTTRUE))
+-            return LTFALSE;
+-		if (!InitEngineFont(m_pAirFont, IDS_LARGE_FONT_NAME, IDS_LARGE_FONT_WIDTH, IDS_LARGE_FONT_HEIGHT, LTTRUE))
+-            return LTFALSE;
+-		if (!InitEngineFont(m_pChooserFont, IDS_SMALL_FONT_NAME, IDS_SMALL_FONT_WIDTH, IDS_SMALL_FONT_HEIGHT, LTFALSE))
+-            return LTFALSE;
+-
+-	}
+-
+-    // TODO: reimplement this stuff
+-	// Set the wrapping method
+-//  HSTRING hString=g_pLTClient->FormatString(IDS_FONT_WRAP_USE_SPACES);
+-//  if (_mbsicmp((const unsigned char*)g_pLTClient->GetStringData(hString), (const unsigned char*)"1") == 0)
+-//	{
+-        CLTGUIFont::SetWrapMethod(LTTRUE);
+-//	}
+-//	else
+-//	{
+-//      CLTGUIFont::SetWrapMethod(LTFALSE);
+-//	}
+-
+-    return LTTRUE;
+-
++	return LTTRUE;
+ }
+ 
+-// *******************************************************************
+-
+-// Initialize an engine font from string IDs that represent the name, width, and height
+-LTBOOL CInterfaceResMgr::InitEngineFont(CLTGUIFont *pFont, int nNameID, int nWidthID, int nHeightID, LTBOOL bBold)
+-{
+-	if (!pFont)
+-	{
+-        return LTFALSE;
+-	}
+-
+-	// Get the font name, width, and height
+-    HSTRING hName=g_pLTClient->FormatString(nNameID);
+-    HSTRING hWidth=g_pLTClient->FormatString(nWidthID);
+-    HSTRING hHeight=g_pLTClient->FormatString(nHeightID);
+-
+-	LITHFONTCREATESTRUCT lfCS;
+-	char szFontName[256] = "";
+-    strncpy(szFontName,g_pLTClient->GetStringData(hName),sizeof(szFontName));
+-
+-	lfCS.szFontName	= szFontName;
+-    lfCS.nWidth     = atoi(g_pLTClient->GetStringData(hWidth));
+-    lfCS.nHeight    = atoi(g_pLTClient->GetStringData(hHeight));
+-    lfCS.bItalic    = LTFALSE;
+-    lfCS.bBold      = bBold;
+-    lfCS.bUnderline = LTFALSE;
+-
+-	// Initialize the font
+-    LTBOOL bResult;
+-
+-    bResult=pFont->Init(g_pLTClient, &lfCS);
+-	
+-
+-	if (!bResult)
+-	{
+-		char szString[1024];
+-        sprintf(szString, "Cannot initialize font: %s", g_pLTClient->GetStringData(hName));
+-        g_pLTClient->CPrint(szString);
+-		SDL_Log(szString);
+-	} else {
+-		SDL_Log("Initialized Font %s",lfCS.szFontName);
+-	}
+-
+-
+-	// Free the strings
+-    g_pLTClient->FreeString(hName);
+-    g_pLTClient->FreeString(hWidth);
+-    g_pLTClient->FreeString(hHeight);
+-
+-	return bResult;
+-}
+-
+-LTBOOL CInterfaceResMgr::InitEngineFont(CLTGUIFont *pFont, char *lpszName, int nWidth, int nHeight, LTBOOL bBold)
+-{
+-	if (!pFont)
+-	{
+-        return LTFALSE;
+-	}
+-
+-	LITHFONTCREATESTRUCT lfCS;
+-	char szFontName[256] = "";
+-	strncpy(szFontName,lpszName,sizeof(szFontName));
+-
+-	lfCS.szFontName	= szFontName;
+-	lfCS.nWidth		= nWidth;
+-	lfCS.nHeight	= nHeight;
+-    lfCS.bItalic    = LTFALSE;
+-    lfCS.bBold      = bBold;
+-    lfCS.bUnderline = LTFALSE;
+-
+-	// Initialize the font
+-    LTBOOL bResult;
+-    bResult=pFont->Init(g_pLTClient, &lfCS);
+-
+-	if (!bResult)
+-	{
+-        g_pLTClient->CPrint("Cannot initialize font: %s", lpszName);
+-	}
+-
+-
+-	return bResult;
+-}
+-
+-#define USABLE_HEIGHT_I 480
+-#define USABLE_HEIGHT_F 480.0f
+-
+ void CInterfaceResMgr::ScreenDimsChanged()
+ {
+     if (!g_pLTClient) return;
+ 
+-	RMode currentMode;
+-    g_pLTClient->GetRenderMode(&currentMode);
+-
+-	m_Offset.x = (int)(currentMode.m_Width - 640) / 2;
+-	m_Offset.y = (int)(currentMode.m_Height - USABLE_HEIGHT_I) / 2;
+-
+-	m_fXRatio = (float)currentMode.m_Width / 640.0f;
+-	m_fYRatio = (float)currentMode.m_Height / USABLE_HEIGHT_F;
+-
+-	m_dwScreenWidth = currentMode.m_Width;
+-	m_dwScreenHeight = currentMode.m_Height;
++	// The interface lives on a virtual screen (see UICanvas.h), so there is nothing left to scale
++	m_dwScreenWidth = UICanvas::Width();
++	m_dwScreenHeight = UICanvas::Height();
++	m_Offset.x = (int)(m_dwScreenWidth - 640) / 2;
++	m_Offset.y = 0;
++	m_fXRatio = (float)m_dwScreenWidth / 640.0f;
++	m_fYRatio = 1.0f;
+ 
+ 	HandleBorderlessWindowed();
+ 
+@@ -865,48 +647,7 @@ HSURFACE CInterfaceResMgr::CreateSurfaceFromString(CLTGUIFont *pFont, char *lpsz
+ 
+ 
+ 
+-LTBOOL CInterfaceResMgr::SetupFont(CLTGUIFont *pFont, LTBOOL bBlend, uint32 dwFlags)
+-{
+-
+-	LITHFONTCREATESTRUCT lithFont;
+-	lithFont.szFontBitmap = g_szFontName;
+-	lithFont.nGroupFlags = dwFlags;
+-	if (bBlend)
+-	{
+-		lithFont.bChromaKey = LTFALSE;
+-		lithFont.hTransColor = kBlack;
+-	}
+-	else
+-	{
+-		lithFont.bChromaKey = LTTRUE;
+-		lithFont.hTransColor = SETRGB(255,0,255);
+-	}
+-
+-    if ( !pFont->Init(g_pLTClient, &lithFont) )
+-	{
+-		char szString[512];
+-		sprintf(szString, "Cannot load font: %s", lithFont.szFontBitmap);
+-        g_pLTClient->CPrint(szString);
+-		SDL_Log(szString);
+-        return LTFALSE;
+-	}
+-
+-	
+-	SDL_Log("Initialized %s",lithFont.szFontBitmap);
+-
+-    return LTTRUE;
+-}
+-
+ CLTGUIFont* CInterfaceResMgr::GetLargeFont()
+ {
+-	// Until I can get some time to fix up other fonts, we'll just use the default one.
+-#if 1
+-	return m_pLargeFont;
+-#else
+-	if(m_pLargeHDFont != LTNULL && GetScreenHeight() > 900) {
+-		return m_pLargeHDFont;
+-	}
+-
+ 	return m_pLargeFont;
+-#endif
+-}
+\ No newline at end of file
++}
+diff --git a/NOLF/ClientShellDLL/InterfaceResMgr.h b/NOLF/ClientShellDLL/InterfaceResMgr.h
+index 7ee7f5e..52287e5 100644
+--- a/NOLF/ClientShellDLL/InterfaceResMgr.h
++++ b/NOLF/ClientShellDLL/InterfaceResMgr.h
+@@ -105,25 +105,11 @@ protected:
+ 	// More initialization
+ 
+     LTBOOL               InitFonts();
+-    LTBOOL               InitEngineFont(CLTGUIFont *pFont, int nNameID, int nWidthID, int nHeightID, LTBOOL bBold);
+-    LTBOOL               InitEngineFont(CLTGUIFont *pFont, char *lpszName, int nWidth, int nHeight, LTBOOL bBold);
+-    LTBOOL               SetupFont(CLTGUIFont *pFont, LTBOOL bBlend = LTTRUE, uint32 dwFlags = LTF_INCLUDE_ALL);
+ 
+ protected:
+     LTBOOL               m_bEnglish;             // True if the resource file has English as the specified language
+ 
+-	// HD Fonts - Upscaled for higher resolutions
+-	CLTGUIFont			*m_pTitleHDFont;		// Title font
+-	CLTGUIFont			*m_pLargeHDFont;		// Large fading font
+-	CLTGUIFont			*m_pMediumHDFont;		// Medium fading font
+-	CLTGUIFont			*m_pSmallHDFont;		// Small fading font
+-	CLTGUIFont			*m_pHelpHDFont;			// Help font
+-	CLTGUIFont			*m_pMsgForeHDFont;		// Foreground Font used in HUD text display
+-	CLTGUIFont			*m_pHUDForeHDFont;		// Foreground Font used in HUD numeric display
+-	CLTGUIFont			*m_pAirHDFont;			// Font used in HUD for air meter
+-	CLTGUIFont			*m_pChooserHDFont;		// Font used in HUD for choosing weapons/ammo
+-
+-	// Original Fonts
++	// Fonts
+ 	CLTGUIFont			*m_pTitleFont;			// Title font
+ 	CLTGUIFont			*m_pLargeFont;			// Large fading font
+ 	CLTGUIFont			*m_pMediumFont;			// Medium fading font
+diff --git a/NOLF/ClientShellDLL/MessageBox.cpp b/NOLF/ClientShellDLL/MessageBox.cpp
+index 4f0b7a6..3fa0487 100644
+--- a/NOLF/ClientShellDLL/MessageBox.cpp
++++ b/NOLF/ClientShellDLL/MessageBox.cpp
+@@ -35,16 +35,13 @@ CMessageBox::~CMessageBox()
+ 
+ LTBOOL CMessageBox::Init()
+ {
+-	if (g_pInterfaceResMgr->IsEnglish())
+-	{
+-		HSTRING hVK = g_pLTClient->FormatString(IDS_YES_VK_CODE);
+-		nVKYes = atoi(g_pLTClient->GetStringData(hVK));
+-		g_pLTClient->FreeString(hVK);
++	HSTRING hVK = g_pLTClient->FormatString(IDS_YES_VK_CODE);
++	nVKYes = atoi(g_pLTClient->GetStringData(hVK));
++	g_pLTClient->FreeString(hVK);
+ 
+-		hVK = g_pLTClient->FormatString(IDS_NO_VK_CODE);
+-		nVKNo = atoi(g_pLTClient->GetStringData(hVK));
+-		g_pLTClient->FreeString(hVK);
+-	}
++	hVK = g_pLTClient->FormatString(IDS_NO_VK_CODE);
++	nVKNo = atoi(g_pLTClient->GetStringData(hVK));
++	g_pLTClient->FreeString(hVK);
+     return LTTRUE;
+ }
+ void CMessageBox::Term()
+@@ -98,20 +95,14 @@ void CMessageBox::Show(HSTRING hString, eMBType eType, MBCallBackFn pFn, void *p
+         g_pLTClient->FreeString(hText);
+ 
+ 		m_MsgBox.AddKey(VK_RETURN, DLG_OK);
+-		if (g_pInterfaceResMgr->IsEnglish())
+-		{
+-			m_MsgBox.AddKey(nVKYes, DLG_OK);
+-		}
++		m_MsgBox.AddKey(nVKYes, DLG_OK);
+ 
+         hText = g_pLTClient->FormatString(IDS_NO);
+ 		m_MsgBox.AddMessageButton(hText, DLG_CANCEL);
+         g_pLTClient->FreeString(hText);
+ 
+ 		m_MsgBox.AddKey(VK_ESCAPE, DLG_CANCEL);
+-		if (g_pInterfaceResMgr->IsEnglish())
+-		{
+-			m_MsgBox.AddKey(nVKNo, DLG_CANCEL);
+-		}
++		m_MsgBox.AddKey(nVKNo, DLG_CANCEL);
+ 
+ 		m_MsgBox.SetSelection(!bDefaultReturn);
+ 
+diff --git a/NOLF/ClientShellDLL/MessageMgr.cpp b/NOLF/ClientShellDLL/MessageMgr.cpp
+index 2354ea4..48edaa1 100644
+--- a/NOLF/ClientShellDLL/MessageMgr.cpp
++++ b/NOLF/ClientShellDLL/MessageMgr.cpp
+@@ -639,7 +639,8 @@ void CInputLine::DelChar( void )
+ {
+ 	if (m_nTextLen > 0)	// text in the Message?
+ 	{
+-		m_nTextLen--;				// back up a character
++		// back up a character, including the tail bytes of UTF-8
++		while (--m_nTextLen > 0 && (m_zText[m_nTextLen] & 0xC0) == 0x80);
+ 		m_zText[m_nTextLen] = '\0';	// terminate the string
+ 	}
+ }
+diff --git a/NOLF/ClientShellDLL/OptimizedRenderer.cpp b/NOLF/ClientShellDLL/OptimizedRenderer.cpp
+index e3441ea..21c554f 100644
+--- a/NOLF/ClientShellDLL/OptimizedRenderer.cpp
++++ b/NOLF/ClientShellDLL/OptimizedRenderer.cpp
+@@ -3,6 +3,7 @@
+ //////////////////////////////////////////////////////////////////////
+ #include "stdafx.h"
+ #include "OptimizedRenderer.h"
++#include "UICanvas.h"
+ 
+ COptimizedRenderer* g_pOptimizedRenderer = LTNULL;
+ 
+@@ -34,64 +35,29 @@ void COptimizedRenderer::Init()
+ 
+ void COptimizedRenderer::Term()
+ {
+-	std::unordered_map<size_t, HSURFACE>::iterator it = m_CachedSurface.begin();
+-	while (it != m_CachedSurface.end()) {
+-		g_pLTClient->DeleteSurface(it->second);
+-		it = m_CachedSurface.erase(it);
+-	}
++	for (auto &it : m_CachedSurface) g_pLTClient->DeleteSurface(it.second);
++	m_CachedSurface.clear();
+ }
+ 
+-// Faster FillRect, we do basically a FillRect once, and then cache that result.
++// The screen gets a small surface of that colour stretched over the rectangle, which does not
++// stall the renderer.  Off-screen surfaces are filled directly.
+ void COptimizedRenderer::FillRect(HSURFACE hDestSurf, LTRect *rect, HLTCOLOR colour)
+ {
+-	HSURFACE hSurf = LTNULL;
+-	CacheOption options = {
+-		*rect,
+-		colour
+-	};
+-
+-	size_t result = GetHashValue(options);
+-	
+-	auto item = m_CachedSurface.find(result);
++	if (!hDestSurf || !rect) return;
+ 
+-	// Not found
+-	if (item == m_CachedSurface.end())
++	if (!UICanvas::IsScreen(hDestSurf))
+ 	{
+-		SDL_Log("Cache Miss for <%u>", result);
+-		int width = rect->right - rect->left;
+-		int height = rect->bottom - rect->top;
+-
+-		// Create our (to be) cached surface, and FillRect on that.
+-		hSurf = g_pLTClient->CreateSurface(width, height);
+-			
+-		LTRect dims = { 0, 0, width, height };
+-
+-		g_pLTClient->FillRect(hSurf, &dims, colour);
+-
+-		// Cache our result
+-		m_CachedSurface.insert({ result, hSurf });
+-	}
+-	else {
+-		// Grab the surface
+-		hSurf = item->second;
+-	}
+-
+-	if (!hDestSurf || !hSurf) {
++		g_pLTClient->FillRect(hDestSurf, rect, colour);
+ 		return;
+ 	}
+ 
+-	g_pLTClient->DrawSurfaceToSurface(hDestSurf, hSurf, NULL, rect->left, rect->top);
+-}
+-
+-// TODO: Make this better...
+-unsigned int COptimizedRenderer::GetHashValue(CacheOption options)
+-{
+-	std::hash<uint32> hasher;
+-	size_t hash;
+-	hash = HashCombine(hasher(options.dims.top), hasher(options.dims.left));
+-	hash = HashCombine(hash, hasher(options.dims.bottom));
+-	hash = HashCombine(hash, hasher(options.dims.right));
+-	return HashCombine(hash, hasher(options.colour));
+-
++	HSURFACE &hSurf = m_CachedSurface[colour];
++	if (!hSurf)
++	{
++		hSurf = g_pLTClient->CreateSurface(8, 8);
++		if (!hSurf) return;
++		LTRect dims(0, 0, 8, 8);
++		g_pLTClient->FillRect(hSurf, &dims, colour);
++	}
++	g_pLTClient->ScaleSurfaceToSurface(hDestSurf, hSurf, rect, LTNULL);
+ }
+-
+diff --git a/NOLF/ClientShellDLL/OptimizedRenderer.h b/NOLF/ClientShellDLL/OptimizedRenderer.h
+index 09bd054..b1ffb3c 100644
+--- a/NOLF/ClientShellDLL/OptimizedRenderer.h
++++ b/NOLF/ClientShellDLL/OptimizedRenderer.h
+@@ -16,11 +16,6 @@
+ class COptimizedRenderer;
+ extern COptimizedRenderer* g_pOptimizedRenderer;
+ 
+-typedef struct {
+-	LTRect dims;
+-	HLTCOLOR colour;
+-} CacheOption;
+-
+ class COptimizedRenderer  
+ {
+ public:
+@@ -33,15 +28,7 @@ public:
+ 	// Faster FillRects
+ 	void 	FillRect(HSURFACE hDestSurf, LTRect *rect, HLTCOLOR colour);
+ private:
+-	std::unordered_map<size_t, HSURFACE> m_CachedSurface;
+-
+-	unsigned int GetHashValue(CacheOption);
+-
+-	// Thanks SO: https://stackoverflow.com/a/27952689
+-	inline size_t HashCombine(size_t lhs, size_t rhs) {
+-		lhs ^= rhs + 0x9e3779b9 + (lhs << 6) + (lhs >> 2);
+-		return lhs;
+-	}
++	std::unordered_map<HLTCOLOR, HSURFACE> m_CachedSurface;
+ 
+ 	bool m_bInit;
+ };
+diff --git a/NOLF/ClientShellDLL/PlayerStats.cpp b/NOLF/ClientShellDLL/PlayerStats.cpp
+index 9a640ad..95e83c8 100644
+--- a/NOLF/ClientShellDLL/PlayerStats.cpp
++++ b/NOLF/ClientShellDLL/PlayerStats.cpp
+@@ -4191,7 +4191,7 @@ void CPlayerStats::DrawBoundWeapons(HSURFACE hScreen)
+ 		hTextColor = SETRGB(fade,fade,fade);
+ 	}
+ 
+-	int nTextOffset = (m_nIconSize * fUIScale) - 8;
++	int nTextOffset = (m_nIconSize * fUIScale) - 9;
+ 	if (m_bLargeNumbers)
+ 		nTextOffset -= 8;
+ 	for (int i = 0; i < 10; i++)
+diff --git a/NOLF/ClientShellDLL/UICanvas.cpp b/NOLF/ClientShellDLL/UICanvas.cpp
+new file mode 100644
+index 0000000..73b7154
+--- /dev/null
++++ b/NOLF/ClientShellDLL/UICanvas.cpp
+@@ -0,0 +1,541 @@
++// UICanvas.cpp: resolution independent 2D canvas for the interface.
++
++#include "stdafx.h"
++#include "UICanvas.h"
++#include <math.h>
++
++namespace
++{
++	struct SurfaceInfo
++	{
++		uint32		nWidth;		// virtual size
++		uint32		nHeight;
++		CanvasScale	scale;
++	};
++
++	// The engine's own functions
++	struct RawTable
++	{
++		decltype(ILTClient::StartOptimized2D)				StartOptimized2D;
++		decltype(ILTClient::EndOptimized2D)					EndOptimized2D;
++		decltype(ILTClient::CreateSurface)					CreateSurface;
++		decltype(ILTClient::DeleteSurface)					DeleteSurface;
++		decltype(ILTClient::GetPixel)						GetPixel;
++		decltype(ILTClient::SetPixel)						SetPixel;
++		decltype(ILTClient::GetSurfaceDims)					GetSurfaceDims;
++		decltype(ILTClient::DrawSurfaceSolidColor)			DrawSurfaceSolidColor;
++		decltype(ILTClient::DrawSurfaceToSurface)			DrawSurfaceToSurface;
++		decltype(ILTClient::DrawSurfaceToSurfaceTransparent)	DrawSurfaceToSurfaceTransparent;
++		decltype(ILTClient::ScaleSurfaceToSurface)			ScaleSurfaceToSurface;
++		decltype(ILTClient::ScaleSurfaceToSurfaceTransparent)	ScaleSurfaceToSurfaceTransparent;
++		decltype(ILTClient::ScaleSurfaceToSurfaceSolidColor)	ScaleSurfaceToSurfaceSolidColor;
++		decltype(ILTClient::TransformSurfaceToSurface)		TransformSurfaceToSurface;
++		decltype(ILTClient::TransformSurfaceToSurfaceTransparent)	TransformSurfaceToSurfaceTransparent;
++		decltype(ILTClient::FillRect)						FillRect;
++		decltype(ILTClient::GetCameraRect)					GetCameraRect;
++		decltype(ILTClient::SetCameraRect)					SetCameraRect;
++	};
++
++	ILTClient	*s_pClient = LTNULL;
++	RawTable	s_Raw;
++	bool		s_bOptimized2D = false;
++	std::unordered_map<HSURFACE, SurfaceInfo> s_Surfaces;
++
++	enum BlitMode { BLIT_COPY, BLIT_TRANSPARENT, BLIT_SOLID };
++
++	inline int Round(float f) { return (int)floorf(f + 0.5f); }
++
++	void ScreenPixels(uint32 &w, uint32 &h)
++	{
++		w = 0; h = 0;
++		s_Raw.GetSurfaceDims(s_pClient->GetScreenSurface(), &w, &h);
++		if (!w || !h) { w = 640; h = 480; }
++	}
++
++	const SurfaceInfo* FindSurface(HSURFACE hSurf)
++	{
++		auto it = s_Surfaces.find(hSurf);
++		return it == s_Surfaces.end() ? LTNULL : &it->second;
++	}
++
++	LTRect ToDevice(const LTRect &rc, const CanvasScale &s)
++	{
++		return LTRect(Round(rc.left * s.x), Round(rc.top * s.y), Round(rc.right * s.x), Round(rc.bottom * s.y));
++	}
++
++	// Clips the destination to the target surface and moves the source edges along
++	bool ClipBlit(HSURFACE hDest, LTRect &rcDest, LTRect &rcSrc)
++	{
++		int nWidth, nHeight;
++		UICanvas::DeviceDims(hDest, nWidth, nHeight);
++
++		int dw = rcDest.right - rcDest.left, dh = rcDest.bottom - rcDest.top;
++		if (dw <= 0 || dh <= 0 || rcSrc.right <= rcSrc.left || rcSrc.bottom <= rcSrc.top) return false;
++		if (rcDest.left >= nWidth || rcDest.top >= nHeight || rcDest.right <= 0 || rcDest.bottom <= 0) return false;
++
++		float fx = (float)(rcSrc.right - rcSrc.left) / dw;
++		float fy = (float)(rcSrc.bottom - rcSrc.top) / dh;
++
++		if (rcDest.left < 0)			{ rcSrc.left   += Round(-rcDest.left * fx);				rcDest.left = 0; }
++		if (rcDest.top < 0)				{ rcSrc.top    += Round(-rcDest.top * fy);				rcDest.top = 0; }
++		if (rcDest.right > nWidth)		{ rcSrc.right  -= Round((rcDest.right - nWidth) * fx);	rcDest.right = nWidth; }
++		if (rcDest.bottom > nHeight)	{ rcSrc.bottom -= Round((rcDest.bottom - nHeight) * fy);	rcDest.bottom = nHeight; }
++
++		return rcSrc.right > rcSrc.left && rcSrc.bottom > rcSrc.top;
++	}
++
++	LTRESULT Blit(BlitMode eMode, HSURFACE hDest, HSURFACE hSrc, LTRect rcDest, LTRect rcSrc, HLTCOLOR hKey, HLTCOLOR hFill)
++	{
++		if (!ClipBlit(hDest, rcDest, rcSrc)) return LT_OK;
++
++		bool bSameSize = (rcDest.right - rcDest.left) == (rcSrc.right - rcSrc.left)
++					  && (rcDest.bottom - rcDest.top) == (rcSrc.bottom - rcSrc.top);
++		switch (eMode)
++		{
++		case BLIT_TRANSPARENT:
++			return bSameSize ? s_Raw.DrawSurfaceToSurfaceTransparent(hDest, hSrc, &rcSrc, rcDest.left, rcDest.top, hKey)
++							 : s_Raw.ScaleSurfaceToSurfaceTransparent(hDest, hSrc, &rcDest, &rcSrc, hKey);
++		case BLIT_SOLID:
++			return bSameSize ? s_Raw.DrawSurfaceSolidColor(hDest, hSrc, &rcSrc, rcDest.left, rcDest.top, hKey, hFill)
++							 : s_Raw.ScaleSurfaceToSurfaceSolidColor(hDest, hSrc, &rcDest, &rcSrc, hKey, hFill);
++		default:
++			return bSameSize ? s_Raw.DrawSurfaceToSurface(hDest, hSrc, &rcSrc, rcDest.left, rcDest.top)
++							 : s_Raw.ScaleSurfaceToSurface(hDest, hSrc, &rcDest, &rcSrc);
++		}
++	}
++
++	// Source rectangle in the pixels of the source surface
++	LTRect SourceRect(HSURFACE hSrc, const LTRect *pSrcRect)
++	{
++		int nWidth, nHeight;
++		UICanvas::DeviceDims(hSrc, nWidth, nHeight);
++		if (!pSrcRect) return LTRect(0, 0, nWidth, nHeight);
++
++		LTRect rc = ToDevice(*pSrcRect, UICanvas::SurfaceScale(hSrc));
++		if (rc.right > nWidth) rc.right = nWidth;
++		if (rc.bottom > nHeight) rc.bottom = nHeight;
++		return rc;
++	}
++
++	LTRESULT DrawAt(BlitMode eMode, HSURFACE hDest, HSURFACE hSrc, LTRect *pSrcRect, float x, float y,
++					float fScaleX, float fScaleY, HLTCOLOR hKey, HLTCOLOR hFill)
++	{
++		if (!hDest || !hSrc) return LT_ERROR;
++
++		CanvasScale d = UICanvas::SurfaceScale(hDest);
++		CanvasScale s = UICanvas::SurfaceScale(hSrc);
++		LTRect rcSrc = SourceRect(hSrc, pSrcRect);
++		LTRect rcDest;
++		rcDest.left = Round(x * d.x);
++		rcDest.top  = Round(y * d.y);
++
++		if (d.x == s.x && d.y == s.y && fScaleX == 1.0f && fScaleY == 1.0f)
++		{
++			// Same resolution: copy the pixels untouched
++			rcDest.right  = rcDest.left + (rcSrc.right - rcSrc.left);
++			rcDest.bottom = rcDest.top  + (rcSrc.bottom - rcSrc.top);
++		}
++		else
++		{
++			// Both edges are rounded the same way, so neighbouring tiles always meet
++			rcDest.right  = Round((x + (rcSrc.right - rcSrc.left) / s.x * fScaleX) * d.x);
++			rcDest.bottom = Round((y + (rcSrc.bottom - rcSrc.top) / s.y * fScaleY) * d.y);
++		}
++		return Blit(eMode, hDest, hSrc, rcDest, rcSrc, hKey, hFill);
++	}
++
++	LTRESULT DrawInto(BlitMode eMode, HSURFACE hDest, HSURFACE hSrc, LTRect *pDestRect, LTRect *pSrcRect, HLTCOLOR hKey, HLTCOLOR hFill)
++	{
++		if (!hDest || !hSrc) return LT_ERROR;
++
++		LTRect rcDest;
++		if (pDestRect)
++			rcDest = ToDevice(*pDestRect, UICanvas::SurfaceScale(hDest));
++		else
++		{
++			int nWidth, nHeight;
++			UICanvas::DeviceDims(hDest, nWidth, nHeight);
++			rcDest = LTRect(0, 0, nWidth, nHeight);
++		}
++		return Blit(eMode, hDest, hSrc, rcDest, SourceRect(hSrc, pSrcRect), hKey, hFill);
++	}
++
++	// ------------------------------------------------------------------- //
++	// Replacements for the engine's function table
++
++	LTRESULT cv_StartOptimized2D()
++	{
++		LTRESULT dr = s_Raw.StartOptimized2D();
++		if (dr == LT_OK) s_bOptimized2D = true;
++		return dr;
++	}
++
++	LTRESULT cv_EndOptimized2D()
++	{
++		s_bOptimized2D = false;
++		return s_Raw.EndOptimized2D();
++	}
++
++	HSURFACE cv_CreateSurface(uint32 width, uint32 height)
++	{
++		SurfaceInfo info;
++		info.nWidth  = width;
++		info.nHeight = height;
++		info.scale   = UICanvas::ScreenScale();
++
++		HSURFACE hSurf = s_Raw.CreateSurface((uint32)ceilf(width * info.scale.x), (uint32)ceilf(height * info.scale.y));
++		if (hSurf) s_Surfaces[hSurf] = info;
++		return hSurf;
++	}
++
++	LTRESULT cv_DeleteSurface(HSURFACE hSurf)
++	{
++		s_Surfaces.erase(hSurf);
++		return s_Raw.DeleteSurface(hSurf);
++	}
++
++	void cv_GetSurfaceDims(HSURFACE hSurf, uint32 *pWidth, uint32 *pHeight)
++	{
++		if (UICanvas::IsScreen(hSurf))
++		{
++			if (pWidth)  *pWidth  = UICanvas::Width();
++			if (pHeight) *pHeight = UICanvas::Height();
++		}
++		else if (const SurfaceInfo *pInfo = FindSurface(hSurf))
++		{
++			if (pWidth)  *pWidth  = pInfo->nWidth;
++			if (pHeight) *pHeight = pInfo->nHeight;
++		}
++		else
++			s_Raw.GetSurfaceDims(hSurf, pWidth, pHeight);
++	}
++
++	LTRESULT cv_GetPixel(HSURFACE hSurf, uint32 x, uint32 y, HLTCOLOR *color)
++	{
++		CanvasScale s = UICanvas::SurfaceScale(hSurf);
++		return s_Raw.GetPixel(hSurf, (uint32)(x * s.x), (uint32)(y * s.y), color);
++	}
++
++	LTRESULT cv_DrawSurfaceSolidColor(HSURFACE hDest, HSURFACE hSrc, LTRect *pSrcRect, int x, int y, HLTCOLOR hKey, HLTCOLOR hFill)
++	{
++		return DrawAt(BLIT_SOLID, hDest, hSrc, pSrcRect, (float)x, (float)y, 1.0f, 1.0f, hKey, hFill);
++	}
++
++	LTRESULT cv_DrawSurfaceToSurface(HSURFACE hDest, HSURFACE hSrc, LTRect *pSrcRect, int x, int y)
++	{
++		return DrawAt(BLIT_COPY, hDest, hSrc, pSrcRect, (float)x, (float)y, 1.0f, 1.0f, LTNULL, LTNULL);
++	}
++
++	LTRESULT cv_DrawSurfaceToSurfaceTransparent(HSURFACE hDest, HSURFACE hSrc, LTRect *pSrcRect, int x, int y, HLTCOLOR hKey)
++	{
++		return DrawAt(BLIT_TRANSPARENT, hDest, hSrc, pSrcRect, (float)x, (float)y, 1.0f, 1.0f, hKey, LTNULL);
++	}
++
++	LTRESULT cv_ScaleSurfaceToSurface(HSURFACE hDest, HSURFACE hSrc, LTRect *pDestRect, LTRect *pSrcRect)
++	{
++		return DrawInto(BLIT_COPY, hDest, hSrc, pDestRect, pSrcRect, LTNULL, LTNULL);
++	}
++
++	LTRESULT cv_ScaleSurfaceToSurfaceTransparent(HSURFACE hDest, HSURFACE hSrc, LTRect *pDestRect, LTRect *pSrcRect, HLTCOLOR hKey)
++	{
++		return DrawInto(BLIT_TRANSPARENT, hDest, hSrc, pDestRect, pSrcRect, hKey, LTNULL);
++	}
++
++	LTRESULT cv_ScaleSurfaceToSurfaceSolidColor(HSURFACE hDest, HSURFACE hSrc, LTRect *pDestRect, LTRect *pSrcRect, HLTCOLOR hKey, HLTCOLOR hFill)
++	{
++		return DrawInto(BLIT_SOLID, hDest, hSrc, pDestRect, pSrcRect, hKey, hFill);
++	}
++
++	// Unrotated transforms (the only kind the interface uses) are plain scaled draws:
++	// scaling around the origin moves the top-left corner towards it.
++	LTRESULT Transform(BlitMode eMode, HSURFACE hDest, HSURFACE hSrc, LTFloatPt *pOrigin, int x, int y,
++					   float fAngle, float fScaleX, float fScaleY, HLTCOLOR hKey)
++	{
++		if (fAngle != 0.0f)
++		{
++			CanvasScale d = UICanvas::SurfaceScale(hDest);
++			CanvasScale s = UICanvas::SurfaceScale(hSrc);
++			LTFloatPt origin;
++			if (pOrigin) { origin.x = pOrigin->x * d.x; origin.y = pOrigin->y * d.y; }
++			return s_Raw.TransformSurfaceToSurfaceTransparent(hDest, hSrc, pOrigin ? &origin : LTNULL, Round(x * d.x), Round(y * d.y),
++				fAngle, fScaleX * d.x / s.x, fScaleY * d.y / s.y, hKey);
++		}
++
++		float ox, oy;
++		if (pOrigin) { ox = pOrigin->x; oy = pOrigin->y; }
++		else
++		{
++			uint32 w = 0, h = 0;
++			cv_GetSurfaceDims(hSrc, &w, &h);
++			ox = x + w * 0.5f;
++			oy = y + h * 0.5f;
++		}
++		return DrawAt(eMode, hDest, hSrc, LTNULL, ox + (x - ox) * fScaleX, oy + (y - oy) * fScaleY, fScaleX, fScaleY, hKey, LTNULL);
++	}
++
++	LTRESULT cv_TransformSurfaceToSurface(HSURFACE hDest, HSURFACE hSrc, LTFloatPt *pOrigin, int x, int y, float a, float sx, float sy)
++	{
++		return Transform(BLIT_COPY, hDest, hSrc, pOrigin, x, y, a, sx, sy, LTNULL);
++	}
++
++	LTRESULT cv_TransformSurfaceToSurfaceTransparent(HSURFACE hDest, HSURFACE hSrc, LTFloatPt *pOrigin, int x, int y, float a, float sx, float sy, HLTCOLOR hKey)
++	{
++		return Transform(BLIT_TRANSPARENT, hDest, hSrc, pOrigin, x, y, a, sx, sy, hKey);
++	}
++
++	LTRESULT cv_FillRect(HSURFACE hDest, LTRect *pRect, HLTCOLOR hColor)
++	{
++		int nWidth, nHeight;
++		UICanvas::DeviceDims(hDest, nWidth, nHeight);
++		if (!pRect) return s_Raw.FillRect(hDest, LTNULL, hColor);
++
++		LTRect rc = ToDevice(*pRect, UICanvas::SurfaceScale(hDest));
++		if (const SurfaceInfo *pInfo = FindSurface(hDest))
++		{
++			// Surfaces are rounded up to whole pixels, a full clear has to cover that edge too
++			if (pRect->right  >= (int)pInfo->nWidth)  rc.right  = nWidth;
++			if (pRect->bottom >= (int)pInfo->nHeight) rc.bottom = nHeight;
++		}
++		if (rc.left < 0) rc.left = 0;
++		if (rc.top < 0) rc.top = 0;
++		if (rc.right > nWidth) rc.right = nWidth;
++		if (rc.bottom > nHeight) rc.bottom = nHeight;
++		if (rc.right <= rc.left || rc.bottom <= rc.top) return LT_OK;
++		return s_Raw.FillRect(hDest, &rc, hColor);
++	}
++
++	void cv_GetCameraRect(HLOCALOBJ hObj, LTBOOL *bFullscreen, int *left, int *top, int *right, int *bottom)
++	{
++		int l = 0, t = 0, r = 0, b = 0;
++		s_Raw.GetCameraRect(hObj, bFullscreen, &l, &t, &r, &b);
++		CanvasScale s = UICanvas::ScreenScale();
++		if (left)	*left	= Round(l / s.x);
++		if (top)	*top	= Round(t / s.y);
++		if (right)	*right	= Round(r / s.x);
++		if (bottom)	*bottom	= Round(b / s.y);
++	}
++
++	void cv_SetCameraRect(HLOCALOBJ hObj, LTBOOL bFullscreen, int left, int top, int right, int bottom)
++	{
++		LTRect rc = ToDevice(LTRect(left, top, right, bottom), UICanvas::ScreenScale());
++		s_Raw.SetCameraRect(hObj, bFullscreen, rc.left, rc.top, rc.right, rc.bottom);
++	}
++
++	// ------------------------------------------------------------------- //
++	// Pixel access.  The SDK only offers GetPixel/SetPixel, one lock per pixel, so the
++	// renderer's own lock is used.  Addresses belong to lithtech.exe 1.004, which is
++	// verified before the first use.
++
++	struct EngineSurface
++	{
++		uint8	pad[0xC];
++		void	*hBuffer;	// 0C
++		int		nWidth;		// 10
++		int		nHeight;	// 14
++		int		nPitch;		// 18
++		uint32	nFlags;		// 1C
++	};
++
++	const uint32 SURFACE_DIRTY = 4;
++
++	uint8 *EngineAddr(uint32 nAddr)
++	{
++		return (uint8*)GetModuleHandle(NULL) + (nAddr - 0x400000);
++	}
++
++	bool IsKnownEngine()
++	{
++		static int s_nKnown = -1;
++		if (s_nKnown < 0)
++		{
++			// push hBuffer / call [render + D4h] / or [surface + 1Ch], 4
++			static const uint8 sig1[] = { 0xFF, 0x90, 0xD4, 0x00, 0x00, 0x00 };
++			static const uint8 sig2[] = { 0xFF, 0x91, 0xD8, 0x00, 0x00, 0x00 };
++			const uint8 *p1 = EngineAddr(0x40C3CA), *p2 = EngineAddr(0x40CC28);
++			s_nKnown = !IsBadReadPtr(p1, 6) && !IsBadReadPtr(p2, 6) && !memcmp(p1, sig1, 6) && !memcmp(p2, sig2, 6);
++			if (!s_nKnown) SDL_Log("UICanvas: unknown lithtech.exe, direct pixel access is disabled");
++		}
++		return s_nKnown == 1;
++	}
++
++	typedef uint8*	(*LockFn)(void *hBuffer);
++	typedef void	(*UnlockFn)(void *hBuffer);
++}
++
++// ----------------------------------------------------------------------- //
++
++void UICanvas::Attach(ILTClient *pClient)
++{
++	if (s_pClient || !pClient) return;
++	s_pClient = pClient;
++
++#define CANVAS_HOOK(fn)	s_Raw.fn = pClient->fn; pClient->fn = cv_##fn;
++	CANVAS_HOOK(StartOptimized2D)
++	CANVAS_HOOK(EndOptimized2D)
++	CANVAS_HOOK(CreateSurface)
++	CANVAS_HOOK(DeleteSurface)
++	CANVAS_HOOK(GetPixel)
++	CANVAS_HOOK(GetSurfaceDims)
++	CANVAS_HOOK(DrawSurfaceSolidColor)
++	CANVAS_HOOK(DrawSurfaceToSurface)
++	CANVAS_HOOK(DrawSurfaceToSurfaceTransparent)
++	CANVAS_HOOK(ScaleSurfaceToSurface)
++	CANVAS_HOOK(ScaleSurfaceToSurfaceTransparent)
++	CANVAS_HOOK(ScaleSurfaceToSurfaceSolidColor)
++	CANVAS_HOOK(TransformSurfaceToSurface)
++	CANVAS_HOOK(TransformSurfaceToSurfaceTransparent)
++	CANVAS_HOOK(FillRect)
++	CANVAS_HOOK(GetCameraRect)
++	CANVAS_HOOK(SetCameraRect)
++#undef CANVAS_HOOK
++	s_Raw.SetPixel = pClient->SetPixel;
++}
++
++void UICanvas::Detach()
++{
++	if (!s_pClient) return;
++
++#define CANVAS_UNHOOK(fn)	s_pClient->fn = s_Raw.fn;
++	CANVAS_UNHOOK(StartOptimized2D)
++	CANVAS_UNHOOK(EndOptimized2D)
++	CANVAS_UNHOOK(CreateSurface)
++	CANVAS_UNHOOK(DeleteSurface)
++	CANVAS_UNHOOK(GetPixel)
++	CANVAS_UNHOOK(GetSurfaceDims)
++	CANVAS_UNHOOK(DrawSurfaceSolidColor)
++	CANVAS_UNHOOK(DrawSurfaceToSurface)
++	CANVAS_UNHOOK(DrawSurfaceToSurfaceTransparent)
++	CANVAS_UNHOOK(ScaleSurfaceToSurface)
++	CANVAS_UNHOOK(ScaleSurfaceToSurfaceTransparent)
++	CANVAS_UNHOOK(ScaleSurfaceToSurfaceSolidColor)
++	CANVAS_UNHOOK(TransformSurfaceToSurface)
++	CANVAS_UNHOOK(TransformSurfaceToSurfaceTransparent)
++	CANVAS_UNHOOK(FillRect)
++	CANVAS_UNHOOK(GetCameraRect)
++	CANVAS_UNHOOK(SetCameraRect)
++#undef CANVAS_UNHOOK
++	s_Surfaces.clear();
++	s_pClient = LTNULL;
++}
++
++int UICanvas::Width()
++{
++	uint32 w, h;
++	ScreenPixels(w, h);
++	int nWidth = Round((float)w * kVirtualHeight / h);
++	return nWidth < kMinVirtualWidth ? kMinVirtualWidth : nWidth;
++}
++
++CanvasScale UICanvas::ScreenScale()
++{
++	uint32 w, h;
++	ScreenPixels(w, h);
++	CanvasScale s;
++	s.x = (float)w / Width();
++	s.y = (float)h / kVirtualHeight;
++	return s;
++}
++
++CanvasScale UICanvas::SurfaceScale(HSURFACE hSurf)
++{
++	if (IsScreen(hSurf)) return ScreenScale();
++	if (const SurfaceInfo *pInfo = FindSurface(hSurf)) return pInfo->scale;
++	CanvasScale s = { 1.0f, 1.0f };		// bitmaps are 1 pixel per unit
++	return s;
++}
++
++int UICanvas::FromDeviceX(int x) { return (int)floorf(x / ScreenScale().x); }
++int UICanvas::FromDeviceY(int y) { return (int)floorf(y / ScreenScale().y); }
++
++LTBOOL UICanvas::IsScreen(HSURFACE hSurf) { return hSurf == s_pClient->GetScreenSurface(); }
++LTBOOL UICanvas::InOptimized2D() { return s_bOptimized2D; }
++
++HSURFACE UICanvas::CreateDeviceSurface(int nWidth, int nHeight)
++{
++	return s_Raw.CreateSurface(nWidth, nHeight);
++}
++
++void UICanvas::DeviceDims(HSURFACE hSurf, int &nWidth, int &nHeight)
++{
++	uint32 w = 0, h = 0;
++	s_Raw.GetSurfaceDims(hSurf, &w, &h);
++	nWidth = w;
++	nHeight = h;
++}
++
++void UICanvas::DeviceBlit(HSURFACE hDest, HSURFACE hSrc, const LTRect &rcDest, const LTRect &rcSrc)
++{
++	Blit(BLIT_COPY, hDest, hSrc, rcDest, rcSrc, LTNULL, LTNULL);
++}
++
++bool UICanvas::Lock(HSURFACE hSurf, Pixels &px)
++{
++	if (!hSurf || IsScreen(hSurf) || !IsKnownEngine()) return false;
++
++	uint8 *pRender = *(uint8**)EngineAddr(0x4B17A4);
++	EngineSurface *pSurf = (EngineSurface*)hSurf;
++	if (!pRender || !pSurf->hBuffer) return false;
++
++	px.nBytes = *(int*)EngineAddr(0x4B1794);
++	if (px.nBytes != 2 && px.nBytes != 4) return false;
++
++	static int s_nGreenBits = 0;
++	if (px.nBytes == 2 && !s_nGreenBits)
++	{
++		// Let the engine write pure green once to tell 565 and 555 apart
++		if (HSURFACE hProbe = s_Raw.CreateSurface(8, 8))
++		{
++			s_nGreenBits = 6;
++			s_Raw.SetPixel(hProbe, 0, 0, SETRGB(0, 255, 0));
++			Pixels probe;
++			if (Lock(hProbe, probe))
++			{
++				if (*(uint16*)probe.pBits == 0x03E0) s_nGreenBits = 5;
++				Unlock(hProbe);
++			}
++			s_Raw.DeleteSurface(hProbe);
++		}
++	}
++
++	px.pBits = (*(LockFn*)(pRender + 0xD4))(pSurf->hBuffer);
++	if (!px.pBits) return false;
++	pSurf->nFlags |= SURFACE_DIRTY;
++	px.nPitch = pSurf->nPitch;
++	px.nWidth = pSurf->nWidth;
++	px.nHeight = pSurf->nHeight;
++	px.nGreenBits = s_nGreenBits;
++	return true;
++}
++
++void UICanvas::Unlock(HSURFACE hSurf)
++{
++	uint8 *pRender = *(uint8**)EngineAddr(0x4B17A4);
++	(*(UnlockFn*)(pRender + 0xD8))(((EngineSurface*)hSurf)->hBuffer);
++}
++
++void UICanvas::BlendPixel(const Pixels &px, int x, int y, uint32 nColor, int nAlpha)
++{
++	if (nAlpha <= 0) return;
++	int r = (nColor >> 16) & 0xFF, g = (nColor >> 8) & 0xFF, b = nColor & 0xFF;
++	uint8 *p = px.pBits + y * px.nPitch + x * px.nBytes;
++
++	if (px.nBytes == 4)
++	{
++		uint32 d = *(uint32*)p;
++		int dr = (d >> 16) & 0xFF, dg = (d >> 8) & 0xFF, db = d & 0xFF;
++		dr += (r - dr) * nAlpha / 255;
++		dg += (g - dg) * nAlpha / 255;
++		db += (b - db) * nAlpha / 255;
++		*(uint32*)p = (d & 0xFF000000) | (dr << 16) | (dg << 8) | db;
++	}
++	else
++	{
++		uint16 d = *(uint16*)p;
++		int gs = px.nGreenBits, gm = (1 << gs) - 1;
++		int dr = (d >> (5 + gs)) & 31, dg = (d >> 5) & gm, db = d & 31;
++		dr += ((r >> 3) - dr) * nAlpha / 255;
++		dg += ((g >> (8 - gs)) - dg) * nAlpha / 255;
++		db += ((b >> 3) - db) * nAlpha / 255;
++		*(uint16*)p = (uint16)((dr << (5 + gs)) | (dg << 5) | db);
++	}
++}
+diff --git a/NOLF/ClientShellDLL/UICanvas.h b/NOLF/ClientShellDLL/UICanvas.h
+new file mode 100644
+index 0000000..db2476a
+--- /dev/null
++++ b/NOLF/ClientShellDLL/UICanvas.h
+@@ -0,0 +1,62 @@
++// UICanvas.h: resolution independent 2D canvas for the interface.
++//
++// Every interface coordinate is expressed in a virtual screen that is always
++// 480 units high (and at least 640 units wide).  UICanvas replaces the 2D entries
++// of the engine's client function table, so positions, sizes, surface dimensions
++// and camera rectangles are converted to device pixels in one single place.
++
++#ifndef __UI_CANVAS_H__
++#define __UI_CANVAS_H__
++
++#include "iltclient.h"
++
++struct CanvasScale
++{
++	float x;
++	float y;
++};
++
++namespace UICanvas
++{
++	const int kVirtualHeight	= 480;
++	const int kMinVirtualWidth	= 640;
++
++	void		Attach(ILTClient *pClient);
++	void		Detach();
++
++	// Virtual size of the screen
++	int			Width();
++	inline int	Height() { return kVirtualHeight; }
++
++	// Device pixels per virtual unit
++	CanvasScale	ScreenScale();
++	CanvasScale	SurfaceScale(HSURFACE hSurf);
++
++	// Window (device) coordinates to virtual coordinates
++	int			FromDeviceX(int x);
++	int			FromDeviceY(int y);
++
++	LTBOOL		IsScreen(HSURFACE hSurf);
++	LTBOOL		InOptimized2D();
++
++	// Unscaled access, all coordinates in device pixels
++	HSURFACE	CreateDeviceSurface(int nWidth, int nHeight);
++	void		DeviceDims(HSURFACE hSurf, int &nWidth, int &nHeight);
++	void		DeviceBlit(HSURFACE hDest, HSURFACE hSrc, const LTRect &rcDest, const LTRect &rcSrc);
++
++	// Direct access to the pixels of an off-screen surface
++	struct Pixels
++	{
++		uint8	*pBits;
++		int		nPitch;
++		int		nWidth;
++		int		nHeight;
++		int		nBytes;			// 2 or 4 bytes per pixel
++		int		nGreenBits;		// 5 or 6, only used for 16 bit surfaces
++	};
++	bool		Lock(HSURFACE hSurf, Pixels &px);
++	void		Unlock(HSURFACE hSurf);
++	void		BlendPixel(const Pixels &px, int x, int y, uint32 nColor, int nAlpha);	// alpha 0-255
++}
++
++#endif
