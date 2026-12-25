@@ -5,8 +5,9 @@
 | 项目 | 说明 |
 | --- | --- |
 | Visual Studio Build Tools | 勾选“使用 C++ 的桌面开发”，默认使用 v143 工具集 |
-| Python 3 | 构建脚本只用标准库；重新生成字体才需要 `fonttools` |
+| Python 3 | 需要 `pip install numpy opencv-python pillow fonttools` |
 | Modernizer 1.006 Patch 4 发布包 | 提供 `Custom\MODERNIZER.REZ`、`D3DIM700.DLL`、`SDL2.dll` |
+| 游戏文件夹 | GOTY 版。`Custom` 里要有 X4 高清贴图包和修复包，否则不会生成 `NOLF_CN_HD.REZ`，标准版图片的效果也会差一些 |
 | [dinputto8](https://github.com/elishacloud/dinputto8) | 把它的 `dinput.dll` 放进上面的发布包文件夹 |
 
 ## 步骤
@@ -23,20 +24,31 @@
 2. 构建：
 
    ```powershell
-   python tools\build.py --modernizer <源码文件夹> --runtime <发布包文件夹>
+   python tools\build.py --modernizer <源码文件夹> --runtime <发布包文件夹> --game C:\Games\NOLF
    ```
 
-   结果在 `dist` 里，复制到游戏根目录就能用。加上 `--install C:\Games\NOLF` 会直接复制过去；只改了译文时加 `--skip-client` 可以跳过编译。
+   结果在 `dist` 里，复制到游戏根目录就能用。加上 `--install` 会直接复制过去；只改了译文时加 `--skip-client` 可以跳过编译。重绘图片要几分钟，结果存在 `build/images`，图片文字表、字体和工具没变时不会重做。
 
 ## 修改译文
 
 编辑 `translations/NOLF_en_zh.tsv` 后重新构建，点唱机的曲名在 `translations/JUKEBOX.TXT` 里。格式见 [translations/README.md](../translations/README.md)。
 
+图片里的文字在 `translations/images.txt` 里。只想看某一张的效果时，单独运行图片工具，`--only` 后面写文件名的一部分：
+
+```powershell
+python tools\images.py --game C:\Games\NOLF --hd --only ESIGN001 --output build\test
+```
+
 如果用到了字体里没有的字，需要重新生成字体。先下载 `NotoSansSC-VF.ttf`、`NotoSerifSC-VF.ttf` 和 `ZCOOLQingKeHuangYou-Regular.ttf`，放在同一个文件夹里：
 
 ```powershell
-pip install fonttools
 python tools\build_fonts.py <上游字体文件夹> assets\fonts
+```
+
+图片用的字体只包含 `images.txt` 里出现过的字，加了新字就要重新生成。需要的上游字体见 [assets/image-fonts/README.md](../assets/image-fonts/README.md)：
+
+```powershell
+python tools\build_fonts.py <上游字体文件夹> assets\image-fonts --images
 ```
 
 ## 修改游戏代码

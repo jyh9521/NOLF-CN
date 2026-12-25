@@ -19,6 +19,7 @@
 | 文字绘制 | 每段文字每帧用 GDI 画到表面上 | 字形缓存在贴图里，由显卡绘制 |
 | 界面排版 | 逐处换算 640×480 坐标，容易遗漏 | 所有界面画在同一块虚拟画布上，统一缩放 |
 | 字体 | 全部用思源黑体 | 按原版英文字体的风格配了四套开源字体 |
+| 图片文字 | 保留英文 | 315 张图片按原有风格重绘成中文，另有高清版 |
 | 换行 | 译文里写死 | 按实际宽度自动换行 |
 | 鼠标视角 | 要手动打开“旧版鼠标观察” | 默认可用 |
 | 安装 | 覆盖游戏文件，两个启动器 | 只新增文件，一个启动器 |
@@ -36,15 +37,16 @@
 
 | 路径 | 说明 |
 | --- | --- |
-| `translations/` | 译文表和格式说明 |
+| `translations/` | 译文表、图片文字表和格式说明 |
 | `patches/modernizer.patch` | 对 Modernizer 客户端的全部改动 |
 | `src/` | 启动器 |
 | `assets/fonts/` | 四套游戏字体 |
-| `tools/` | 构建脚本、REZ 封包工具、字符串表工具、字体生成工具 |
+| `assets/image-fonts/` | 重绘图片用的十套字体 |
+| `tools/` | 构建脚本、REZ 封包工具、字符串表工具、图片重绘工具、字体生成工具 |
 | `docs/` | [重建指南](docs/REBUILD.md)、[技术说明](docs/technical-zh.md)、1.0 的历史文档 |
 
 ## 许可
 
 各部分许可不同，不是整体 MIT，详见 [LICENSING.md](LICENSING.md)。仓库不包含任何游戏本体文件。
 
-感谢 Monolith Productions、[NOLF Modernizer](https://github.com/haekb/nolf1-modernizer) 的作者 haekb、[dinputto8](https://github.com/elishacloud/dinputto8) 的作者 Elisha Riedlinger，以及思源黑体、思源宋体和站酷庆科黄油体的作者。
+感谢 Monolith Productions、[NOLF Modernizer](https://github.com/haekb/nolf1-modernizer) 的作者 haekb、[dinputto8](https://github.com/elishacloud/dinputto8) 的作者 Elisha Riedlinger，以及[各套开源字体](licenses/THIRD-PARTY.txt)的作者。

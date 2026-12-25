@@ -17,7 +17,8 @@
 ## 包含的第三方内容
 
 - **字体**：`assets/fonts/` 里的字体由 Noto Sans SC、Noto Serif SC 和 ZCOOL QingKe HuangYou 修改并改名，采用 SIL Open Font License 1.1。来源见 [assets/fonts/README.md](assets/fonts/README.md)，许可全文见 [licenses/OFL.txt](licenses/OFL.txt)。
-- **游戏原文**：`translations/NOLF_en_zh.tsv` 的 `english` 列是从游戏资源中导出的原文，版权属于原作者与发行方。收录于此是为了方便译者对照原句工作。如权利方认为不妥，请提 Issue，我们会予以移除。
+- **图片用字体**：`assets/image-fonts/` 里的十套字体同样由 OFL 1.1 字体裁剪并改名，来源见 [assets/image-fonts/README.md](assets/image-fonts/README.md)。
+- **游戏原文**：`translations/NOLF_en_zh.tsv` 的 `english` 列是从游戏资源中导出的原文，`translations/images.txt` 里的原文抄自游戏图片，版权属于原作者与发行方。收录于此是为了方便译者对照原句工作。如权利方认为不妥，请提 Issue，我们会予以移除。
 
 ## 上游项目
 

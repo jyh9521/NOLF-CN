@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Build the complete Chinese package.
 
-  python tools/build.py --modernizer <source tree> --runtime <Modernizer release> [--install <game>]
+  python tools/build.py --modernizer <source tree> --runtime <Modernizer release> --game <game> [--install]
 
 --modernizer  checkout of haekb/nolf1-modernizer with patches/modernizer.patch applied
 --runtime     unpacked Modernizer release (Custom/MODERNIZER.REZ, D3DIM700.DLL, SDL2.dll) that
               also holds dinput.dll from dinputto8
+--game        game folder with the original images. With the X4 texture pack in its Custom folder the
+              images for the pack are made too.
+--images      folder to keep the redrawn images in. They are only made again when their recipe,
+              fonts or tool are newer.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import rez  # noqa: E402
+from images import HD  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 LAUNCHER = "无人永生中文版.exe"
@@ -53,18 +58,42 @@ def build_game(tree: Path, toolset: str) -> None:
             f'/p:PlatformToolset={toolset} "/p:SolutionDir={tree}\\NOLF\\\\" /m /nologo /v:q /clp:ErrorsOnly', tree)
 
 
+def make_images(game: Path, modernizer: Path, folder: Path) -> list[Path]:
+    """Redraw the images with text; returns the standard set and, with the texture pack, its own set."""
+    source = [ROOT / "tools/images.py", ROOT / "translations/images.txt", *(ROOT / "assets/image-fonts").glob("*.ttf")]
+    newest = max(path.stat().st_mtime for path in source)
+    sets = []
+    for name, options in (("standard", ["--also", modernizer]), ("hd", ["--hd"])):
+        if name == "hd" and not all((game / "Custom" / pack).is_file() for pack in HD):
+            print("no X4 texture pack: NOLF_CN_HD.REZ is not built")
+            continue
+        output, done = folder / name, folder / f"{name}.done"
+        if not done.exists() or done.stat().st_mtime < newest:
+            shutil.rmtree(output, ignore_errors=True)
+            subprocess.run([sys.executable, ROOT / "tools/images.py", "--game", game, "--output", output, *options], check=True)
+            done.touch()
+        sets.append(output)
+    return sets
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--modernizer", type=Path, required=True)
     parser.add_argument("--runtime", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
-    parser.add_argument("--install", type=Path, help="game folder to copy the package to")
+    parser.add_argument("--game", type=Path, required=True)
+    parser.add_argument("--images", type=Path, default=ROOT / "build/images")
+    parser.add_argument("--install", action="store_true", help="copy the package to the game folder")
     parser.add_argument("--toolset", default="v143")
     parser.add_argument("--skip-client", action="store_true", help="use the game DLLs that are already built")
     args = parser.parse_args()
     tree, runtime, output = args.modernizer.resolve(), args.runtime.resolve(), args.output.resolve()
     package = output / "NOLF_CN"
     package.mkdir(parents=True, exist_ok=True)
+
+    if not (args.game / "NOLF.REZ").exists():
+        raise RuntimeError(f"{args.game} is not a NOLF folder")
+    images = make_images(args.game.resolve(), runtime / "Custom/MODERNIZER.REZ", args.images.resolve())
 
     if not args.skip_client:
         build_game(tree, args.toolset)
@@ -85,7 +114,11 @@ def main() -> int:
             raise RuntimeError(f"CRES.DLL not found in {modernizer}")
         subprocess.run([sys.executable, ROOT / "tools/cres_strings.py", "import", work / "CRES.DLL",
                         ROOT / "translations/NOLF_en_zh.tsv", content / "CRES.DLL"], check=True)
+        shutil.copytree(images[0], content, dirs_exist_ok=True)
         rez.create(content, package / "NOLF_CN.REZ")
+        (package / "NOLF_CN_HD.REZ").unlink(missing_ok=True)
+        if len(images) > 1:
+            rez.create(images[1], package / "NOLF_CN_HD.REZ")
 
         run(f'rc /nologo /fo "{work}\\launcher.res" launcher.rc && '
             f'cl /nologo /utf-8 /std:c++17 /W4 /EHsc /O2 /MT /DUNICODE /Fo"{work}\\\\" /Fe"{output}\\{LAUNCHER}" '
@@ -98,12 +131,10 @@ def main() -> int:
     shutil.copytree(ROOT / "licenses", package / "licenses", dirs_exist_ok=True)
 
     if args.install:
-        if not (args.install / "NOLF.REZ").exists():
-            raise RuntimeError(f"{args.install} is not a NOLF folder")
-        shutil.copytree(output, args.install, dirs_exist_ok=True)
+        shutil.copytree(output, args.game, dirs_exist_ok=True)
         # The launcher makes a new copy of the engine on the next start
-        (args.install / "NOLF_CN/lithtech.exe").unlink(missing_ok=True)
-        print(f"installed to {args.install}")
+        (args.game / "NOLF_CN/lithtech.exe").unlink(missing_ok=True)
+        print(f"installed to {args.game}")
     print(f"package: {output}")
     return 0
 

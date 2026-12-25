@@ -8,6 +8,9 @@
   TITLE.TTF: 由 ZCOOL QingKe HuangYou 修改并改名
     Copyright 2018 The ZCOOL QingKe HuangYou Project Authors
     (https://www.github.com/googlefonts/zcool-qingke-huangyou)
+  图片里的中文（NOLF_CN.REZ 和 NOLF_CN_HD.REZ）另外用到:
+    ZCOOL KuaiLe, ZCOOL XiaoWei, Ma Shan Zheng, Zhi Mang Xing, Long Cang,
+    LXGW Marker Gothic, Smiley Sans
   许可：SIL Open Font License 1.1，见 OFL.txt
 
 NOLF Modernizer (MODERNIZER.REZ, D3DIM700.DLL, NOLF_CN.REZ 里的 CSHELL.DLL)

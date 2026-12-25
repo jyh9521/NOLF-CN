@@ -11,9 +11,9 @@
 | --- | --- | --- |
 | `src/`、`tools/`、构建脚本 | **MIT**（见 [`LICENSE`](LICENSE)） | 可以 |
 | `patches/modernizer.patch` | **NOLF 源码 EULA**（见下文） | **不可以**，受限 |
-| `assets/fonts/*.TTF` | **SIL OFL 1.1**（见 [`licenses/OFL.txt`](licenses/OFL.txt)） | 可以，但需遵守条件 |
-| `translations/NOLF_en_zh.tsv` 的 `english` 列 | 游戏原文，版权归原权利人所有 | **不可以** |
-| `translations/NOLF_en_zh.tsv` 的 `chinese` 列 | 本项目译作 | 见下文 |
+| `assets/fonts/`、`assets/image-fonts/` 里的字体 | **SIL OFL 1.1**（见 [`licenses/OFL.txt`](licenses/OFL.txt)） | 可以，但需遵守条件 |
+| `translations/NOLF_en_zh.tsv` 的 `english` 列、`images.txt` 里的原文 | 游戏原文，版权归原权利人所有 | **不可以** |
+| `translations/NOLF_en_zh.tsv` 的 `chinese` 列、`images.txt` 里的译文 | 本项目译作 | 见下文 |
 | `docs/` | 本项目文档 | 可以 |
 
 ## 1. 本项目自研代码 —— MIT
@@ -21,7 +21,7 @@
 包括：
 
 - `src/launcher.cpp` / `.rc`、`src/engine/lithtech.manifest`：启动器和引擎清单
-- `tools/`：构建脚本、REZ / CRES 工具和字体生成脚本
+- `tools/`：构建脚本、REZ / CRES 工具、图片重绘工具和字体生成脚本
 
 这些代码均从零编写，不含上游源码，采用 **MIT** 许可。使用、修改和再分发只需保留版权声明。
 
@@ -48,6 +48,8 @@
 ## 3. 字体 —— SIL Open Font License 1.1
 
 `assets/fonts/` 里的四个字体由 Noto Sans SC、Noto Serif SC 和 ZCOOL QingKe HuangYou 修改而来，来源和版权声明见 [assets/fonts/README.md](assets/fonts/README.md)。
+
+`assets/image-fonts/` 里的十套字体见 [assets/image-fonts/README.md](assets/image-fonts/README.md)。
 
 - 许可全文见 [`licenses/OFL.txt`](licenses/OFL.txt)。
 - 字体经过裁剪，属于衍生版本，所以改用了 `NOLF CN` 开头的名称，没有使用保留字体名称。

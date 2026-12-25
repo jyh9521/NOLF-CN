@@ -18,7 +18,7 @@ def entries(rez: Path):
     """Yield (path, offset, size) for every file, paths use forward slashes."""
     with rez.open("rb") as handle:
         head = handle.read(len(TITLE) + HEADER.size)
-        if not head.startswith(b"\r\nRezMgr Version 1"):
+        if not head.startswith((b"\r\nRezMgr Version 1", b"\r\nWinRez LT")):
             raise ValueError(f"{rez} is not a REZ archive")
         version, root_pos, root_size = struct.unpack_from("<3I", head, 127)
         if version != 1:

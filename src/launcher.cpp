@@ -125,11 +125,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
         rez += pack;
         return true;
     };
-    if (!addPack(kX4, ARRAYSIZE(kX4))) addPack(kX2, ARRAYSIZE(kX2));
+    const bool hd = addPack(kX4, ARRAYSIZE(kX4)) || addPack(kX2, ARRAYSIZE(kX2));
     for (const wchar_t* name : kChinese) {
         if (!Exists(root + name)) return Fail(std::wstring(L"缺少汉化文件 ") + name + L"，请重新安装。");
         rez += std::wstring(L" -rez ") + name;
     }
+    // The Chinese images for the texture pack replace the standard ones
+    if (hd && Exists(root + L"NOLF_CN\\NOLF_CN_HD.REZ")) rez += L" -rez NOLF_CN\\NOLF_CN_HD.REZ";
 
     const std::wstring engine = root + L"NOLF_CN\\lithtech.exe";
     std::wstring error;
