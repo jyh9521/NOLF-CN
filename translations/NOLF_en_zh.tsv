@@ -299,40 +299,40 @@ id	language	english	chinese
 297	1033	[unassigned]	[未分配]
 298	1033	Flashlight	手电筒
 299	1033	Team message	队伍消息
-300	1033	Forward	前进
-301	1033	Backward	后退
-302	1033	Left	左
-303	1033	Right	右
-304	1033	Strafe	侧移
-305	1033	StrafeLeft	向左侧移
-306	1033	StrafeRight	向右侧移
-307	1033	TurnAround	转身
-308	1033	Speed	加速
-309	1033	Fire	开火
-310	1033	Activate	互动
-311	1033	Jump	跳跃
-312	1033	Reload	装填
-313	1033	Duck	蹲下
-314	1033	NextWeapon	下一件武器
-315	1033	PrevWeapon	上一件武器
-316	1033	LookUp	向上看
-317	1033	LookDown	向下看
-318	1033	CenterView	视角居中
-319	1033	Inventory	物品栏
-320	1033	Mission	任务
-321	1033	HolsterWeapon	收起武器
-322	1033	Score	得分
-323	1033	SendMessage	发送消息
-324	1033	Alt-Fire	辅助开火
-325	1033	TeamMessage	队伍消息
-326	1033	RunLock	奔跑锁定
-327	1033	MouseAim	鼠标瞄准
-328	1033	CursorTog	切换光标
-329	1033	unassigned	未分配
-330	1033	NextAmmo	下一种弹药
-331	1033	ZoomIn	放大
-332	1033	ZoomOut	缩小
-333	1033	FlashLight	手电筒
+300	1033	Forward	Forward
+301	1033	Backward	Backward
+302	1033	Left	Left
+303	1033	Right	Right
+304	1033	Strafe	Strafe
+305	1033	StrafeLeft	StrafeLeft
+306	1033	StrafeRight	StrafeRight
+307	1033	TurnAround	TurnAround
+308	1033	Speed	Speed
+309	1033	Fire	Fire
+310	1033	Activate	Activate
+311	1033	Jump	Jump
+312	1033	Reload	Reload
+313	1033	Duck	Duck
+314	1033	NextWeapon	NextWeapon
+315	1033	PrevWeapon	PrevWeapon
+316	1033	LookUp	LookUp
+317	1033	LookDown	LookDown
+318	1033	CenterView	CenterView
+319	1033	Inventory	Inventory
+320	1033	Mission	Mission
+321	1033	HolsterWeapon	HolsterWeapon
+322	1033	Score	Score
+323	1033	SendMessage	SendMessage
+324	1033	Alt-Fire	Alt-Fire
+325	1033	TeamMessage	TeamMessage
+326	1033	RunLock	RunLock
+327	1033	MouseAim	MouseAim
+328	1033	CursorTog	CursorTog
+329	1033	unassigned	unassigned
+330	1033	NextAmmo	NextAmmo
+331	1033	ZoomIn	ZoomIn
+332	1033	ZoomOut	ZoomOut
+333	1033	FlashLight	FlashLight
 334	1033	DEMO v1.002	试玩版v1.002
 335	1033	Fade bodies	尸体淡出
 336	1033	Toggles rapid fading of bodies.	切换尸体是否快速淡出
@@ -5587,7 +5587,7 @@ id	language	english	chinese
 30087	1033		原版
 30088	1033		年度游戏版
 30089	1033		切换控制台
-30090	1033		切换控制台
+30090	1033		ToggleConsole
 30091	1033		窗口模式
 30092	1033		启用或禁用窗口模式
 30093	1033		纹理过滤
@@ -5601,6 +5601,6 @@ id	language	english	chinese
 30101	1033		这是2000年10月的LithTech“古德曼”技术演示，由一张熟悉的面孔展示LithTech引擎的各种功能。作为一个有趣的小附加内容，收录于《现代化补丁》中！警告：该技术演示包含频闪灯光，部分用户可能会感到头晕或不适。是否继续？
 30102	1033		汉普顿MPL 9毫米冲锋枪（替代版）
 30103	1033		切换缩放
-30104	1033		切换缩放
+30104	1033		ToggleZoom
 30105	1033		Intel HD Graphics修复
 30106	1033		修复画面特效缺失问题，同时修复在水下出现黑屏的错误

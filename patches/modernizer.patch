@@ -796,7 +796,7 @@ index 3ed9b03..06c9e20 100644
      <ClCompile Include="ParticleShowerFX.cpp" />
      <ClCompile Include="ParticleSystemFX.cpp" />
 diff --git a/NOLF/ClientShellDLL/ClientUtilities.cpp b/NOLF/ClientShellDLL/ClientUtilities.cpp
-index 65d264b..720a7e5 100644
+index 65d264b..649ea6a 100644
 --- a/NOLF/ClientShellDLL/ClientUtilities.cpp
 +++ b/NOLF/ClientShellDLL/ClientUtilities.cpp
 @@ -526,7 +526,7 @@ namespace
@@ -874,6 +874,115 @@ index 65d264b..720a7e5 100644
  				bFound = LTTRUE;
  			}
  
+@@ -680,4 +697,83 @@ void GetCommandKeyStr(int nActionCode, char *pBuf, int nBufLen)
+ 
+ 	return;
+ 
+-}
+\ No newline at end of file
++}
++
++static uint32 GetTriggerType(uint32 nDeviceType, const char *pszName)
++{
++	uint32 nType = CONTROLTYPE_UNKNOWN;
++	DeviceObject *pObjects = g_pLTClient->GetDeviceObjects(nDeviceType);
++	for (DeviceObject *pObj = pObjects; pObj; pObj = pObj->m_pNext)
++	{
++		if (!strcmp(pszName, pObj->m_ObjectName))
++		{
++			nType = pObj->m_ObjectType;
++			break;
++		}
++	}
++	if (pObjects) g_pLTClient->FreeDeviceObjects(pObjects);
++	return nType;
++}
++
++const char* InputDeviceAlias(uint32 nDeviceType, const char *pszName)
++{
++	if (nDeviceType == DEVICETYPE_KEYBOARD) return "##keyboard";
++	if (nDeviceType == DEVICETYPE_MOUSE) return "##mouse";
++	return pszName;
++}
++
++void GetTriggerAlias(uint32 nDeviceType, const char *pszName, char *pBuf, int nBufLen)
++{
++	if (nDeviceType == DEVICETYPE_MOUSE)
++	{
++		switch (GetTriggerType(nDeviceType, pszName))
++		{
++		case CONTROLTYPE_XAXIS:	_snprintf(pBuf, nBufLen, "##x-axis"); return;
++		case CONTROLTYPE_YAXIS:	_snprintf(pBuf, nBufLen, "##y-axis"); return;
++		case CONTROLTYPE_ZAXIS:	_snprintf(pBuf, nBufLen, "##z-axis"); return;
++		case CONTROLTYPE_BUTTON:
++			{
++				// "Button 3" in any language.  Objects 0 to 2 are the axes, the buttons follow.
++				const char *pszDigit = strpbrk(pszName, "0123456789");
++				if (pszDigit)
++				{
++					_snprintf(pBuf, nBufLen, "##%d", atoi(pszDigit) + 3);
++					return;
++				}
++			}
++		}
++	}
++	else if (nDeviceType == DEVICETYPE_KEYBOARD && pszName[0] == ';')
++	{
++		// The console takes a semicolon for the end of the command
++		_snprintf(pBuf, nBufLen, "##39");
++		return;
++	}
++	_snprintf(pBuf, nBufLen, "%s", pszName);
++	pBuf[nBufLen - 1] = 0;
++}
++
++void EnsureMouseButtons()
++{
++	DeviceBinding *pBindings = g_pLTClient->GetDeviceBindings(DEVICETYPE_MOUSE);
++	LTBOOL bFound = LTFALSE;
++	for (DeviceBinding *ptr = pBindings; ptr && !bFound; ptr = ptr->pNext)
++		bFound = ptr->pActionHead && GetTriggerType(DEVICETYPE_MOUSE, ptr->strTriggerName) == CONTROLTYPE_BUTTON;
++	if (pBindings) g_pLTClient->FreeDeviceBindings(pBindings);
++	if (bFound) return;
++
++	g_pLTClient->RunConsoleString("rangebind \"##mouse\" \"##3\" 0 0 \"Fire\"");
++	g_pLTClient->RunConsoleString("rangebind \"##mouse\" \"##4\" 0 0 \"Activate\"");
++	g_pLTClient->RunConsoleString("rangebind \"##mouse\" \"##5\" 0 0 \"Reload\"");
++}
++
++void LoadDefaultControls()
++{
++	// Several keys can be bound to one action, so the old bindings have to go first.  The file is
++	// read once before that to make sure it is there.
++	if (g_pLTClient->ReadConfigFile("defctrls.cfg") == LT_ERROR) return;
++	g_pGameClientShell->ClearBindings();
++	g_pLTClient->ReadConfigFile("defctrls.cfg");
++	// The file calls them "Button 0", which only exists on English systems
++	EnsureMouseButtons();
++}
+diff --git a/NOLF/ClientShellDLL/ClientUtilities.h b/NOLF/ClientShellDLL/ClientUtilities.h
+index 964b2ea..02ce4aa 100644
+--- a/NOLF/ClientShellDLL/ClientUtilities.h
++++ b/NOLF/ClientShellDLL/ClientUtilities.h
+@@ -123,6 +123,17 @@ int GetCommandKey(int nActionCode);
+ //get the name of the key bound to an action, "" if no binding can be found.
+ void GetCommandKeyStr(int nActionCode, char *pBuf, int nBufLen);
+ 
++// Console names of input devices and their triggers.  DirectInput reports them in the language of
++// Windows and the engine's console drops commands with such names, so the built-in ## names are used.
++const char* InputDeviceAlias(uint32 nDeviceType, const char *pszName);
++void GetTriggerAlias(uint32 nDeviceType, const char *pszName, char *pBuf, int nBufLen);
++
++// Loads defctrls.cfg over cleared bindings
++void LoadDefaultControls();
++
++// Binds the three mouse buttons to their default actions if no mouse button is bound at all
++void EnsureMouseButtons();
++
+ #define IsKeyDown(key)		(GetAsyncKeyState(key) & 0x80000000)
+ 
+ #endif // __CLIENT_UTILITIES_H__
+\ No newline at end of file
 diff --git a/NOLF/ClientShellDLL/ConsoleMgr.cpp b/NOLF/ClientShellDLL/ConsoleMgr.cpp
 index 73998c7..948b62f 100644
 --- a/NOLF/ClientShellDLL/ConsoleMgr.cpp
@@ -914,6 +1023,18 @@ index 73998c7..948b62f 100644
  	if (!m_pEdit->Create(g_pLTClient, 1, NULL, pFont, 0, 256, NULL, m_szEdit))
  	{
  		debug_delete(m_pEdit);
+diff --git a/NOLF/ClientShellDLL/DetourMgr.cpp b/NOLF/ClientShellDLL/DetourMgr.cpp
+index 614dbd4..ab692f2 100644
+--- a/NOLF/ClientShellDLL/DetourMgr.cpp
++++ b/NOLF/ClientShellDLL/DetourMgr.cpp
+@@ -18,6 +18,7 @@ DetourMgr::DetourMgr()
+ DetourMgr::~DetourMgr()
+ {
+ 	Term();
++	g_pDetourMgr = NULL;
+ }
+ 
+ void DetourMgr::Init()
 diff --git a/NOLF/ClientShellDLL/EditCtrl.cpp b/NOLF/ClientShellDLL/EditCtrl.cpp
 new file mode 100644
 index 0000000..cfec40d
@@ -1102,6 +1223,150 @@ index 0000000..93119bf
 +}
 +
 +#endif
+diff --git a/NOLF/ClientShellDLL/FolderControls.cpp b/NOLF/ClientShellDLL/FolderControls.cpp
+index 8a09484..7c02248 100644
+--- a/NOLF/ClientShellDLL/FolderControls.cpp
++++ b/NOLF/ClientShellDLL/FolderControls.cpp
+@@ -245,12 +245,7 @@ void CFolderControls::ConfirmSetting(LTBOOL bConfirm)
+ 			// if multiple keys are bound to the same action, when we get the bindings again in
+ 			// a subfolder they could be reported in any order and we might end up displaying
+ 			// a mixture of the current bindings and the default bindings.
+-			LTRESULT result = g_pLTClient->ReadConfigFile ("defctrls.cfg");
+-			if (result != LT_ERROR)
+-			{
+-				ClearBindings();
+-				g_pLTClient->ReadConfigFile ("defctrls.cfg");
+-			}
++			LoadDefaultControls();
+ 	        g_pLTClient->WriteConfigFile("autoexec.cfg");
+ 
+ 		}
+diff --git a/NOLF/ClientShellDLL/FolderCustomControls.cpp b/NOLF/ClientShellDLL/FolderCustomControls.cpp
+index c6bf49f..dcc823e 100644
+--- a/NOLF/ClientShellDLL/FolderCustomControls.cpp
++++ b/NOLF/ClientShellDLL/FolderCustomControls.cpp
+@@ -72,15 +72,6 @@ void CFolderCustomControls::Escape()
+ 		return;
+ 	}
+ 
+-	// Make sure we save any config changes...
+-
+-	if (m_bControlChanged)
+-	{
+-        g_pLTClient->WriteConfigFile("autoexec.cfg");
+-	}
+-
+-    m_bControlChanged = LTFALSE;
+-
+ 	CBaseFolder::Escape();
+ }
+ LTBOOL   CFolderCustomControls::Init(int nFolderID)
+@@ -298,6 +289,8 @@ void CFolderCustomControls::UnBind(int commandIndex, uint32 deviceType)
+ 		_ASSERT(0);
+ 		return;
+ 	}
++	const char *pszDevice = InputDeviceAlias(deviceType, szDevice);
++	char szTrigger[128];
+ 
+ 
+ 	int dev = 0;
+@@ -343,10 +336,8 @@ void CFolderCustomControls::UnBind(int commandIndex, uint32 deviceType)
+ 					char tempStr[256];
+ 
+ 					// Set the binding
+-					if (g_pInterfaceResMgr->IsEnglish() && ptr->strTriggerName[0] == ';')
+-						sprintf(tempStr, "rangebind \"%s\" \"##39\" 0 0 \"\"", szDevice);
+-					else
+-						sprintf(tempStr, "rangebind \"%s\" \"%s\" 0 0 \"\"", szDevice, ptr->strTriggerName);
++					GetTriggerAlias(deviceType, ptr->strTriggerName, szTrigger, sizeof(szTrigger));
++					sprintf(tempStr, "rangebind \"%s\" \"%s\" 0 0 \"\"", pszDevice, szTrigger);
+                     g_pLTClient->CPrint(tempStr);
+                     g_pLTClient->RunConsoleString(tempStr);
+                     m_bControlChanged = LTTRUE;
+@@ -358,7 +349,8 @@ void CFolderCustomControls::UnBind(int commandIndex, uint32 deviceType)
+ 					char tempStr[256];
+ 
+ 					// Set the binding
+-					sprintf(tempStr, "rangebind \"%s\" \"%s\" 0 0 \"\"", szDevice, ptr->strTriggerName);
++					GetTriggerAlias(deviceType, ptr->strTriggerName, szTrigger, sizeof(szTrigger));
++					sprintf(tempStr, "rangebind \"%s\" \"%s\" 0 0 \"\"", pszDevice, szTrigger);
+                     g_pLTClient->CPrint(tempStr);
+                     g_pLTClient->RunConsoleString(tempStr);
+                     m_bControlChanged = LTTRUE;
+@@ -413,6 +405,8 @@ void CFolderCustomControls::Bind(int commandIndex, char *lpszControlName, uint32
+ 		_ASSERT(0);
+ 		return;
+ 	}
++	const char *pszDevice = InputDeviceAlias(deviceType, szDevice);
++	char szTrigger[128];
+ 
+ 	UnBind(commandIndex,deviceType);
+ 
+@@ -431,12 +425,16 @@ void CFolderCustomControls::Bind(int commandIndex, char *lpszControlName, uint32
+ 		char tempStr[256];
+ 
+ 		if (diCode)
+-			sprintf(tempStr, "rangebind \"%s\" \"##%d\" 0 0 \"%s\"", szDevice, diCode, CommandName(m_pEntries[commandIndex].nAction));
++			sprintf(tempStr, "rangebind \"%s\" \"##%d\" 0 0 \"%s\"", pszDevice, diCode, CommandName(m_pEntries[commandIndex].nAction));
+ 		else
+-			sprintf(tempStr, "rangebind \"%s\" \"%s\" 0 0 \"%s\"", szDevice, lpszControlName, CommandName(m_pEntries[commandIndex].nAction));
++		{
++			GetTriggerAlias(deviceType, lpszControlName, szTrigger, sizeof(szTrigger));
++			sprintf(tempStr, "rangebind \"%s\" \"%s\" 0 0 \"%s\"", pszDevice, szTrigger, CommandName(m_pEntries[commandIndex].nAction));
++		}
+ 		g_pLTClient->CPrint(tempStr);
+ 		SAFE_STRCPY(szDebugStr,tempStr);
+ 		g_pLTClient->RunConsoleString(tempStr);
++		m_bControlChanged = LTTRUE;
+ 	
+ 		SetControlText(commandIndex);
+ 
+@@ -667,6 +665,12 @@ LTBOOL CFolderCustomControls::KeyRemappable (DeviceInput* pInput)
+         return LTFALSE;
+ 	if (nDIK >= DIK_F11 && nDIK <= DIK_F15)
+         return LTFALSE;
++	// Keys with a localized name (media keys and the like) could not be unbound again
++	if (pInput->m_DeviceType == DEVICETYPE_KEYBOARD)
++	{
++		for (const char *pc = pInput->m_ControlName; *pc; pc++)
++			if (*pc & 0x80) return LTFALSE;
++	}
+ 	char sNewKey[256];
+ 	ConvertKeyToCurrentKeyboard(sNewKey, pInput->m_ControlName, 256);
+ 	if (sNewKey[0] == ';')
+@@ -837,6 +841,10 @@ void CFolderCustomControls::OnFocus(LTBOOL bFocus)
+ 	{
+ 		g_pConsoleMgr->SetConsoleLock(false);
+ 		RemoveFree();
++
++		// However the page is left, keep the new bindings
++		if (m_bControlChanged) g_pLTClient->WriteConfigFile("autoexec.cfg");
++		m_bControlChanged = LTFALSE;
+ 	}
+ 	CBaseFolder::OnFocus(bFocus);
+ }
+@@ -1083,9 +1091,6 @@ LTBOOL CFolderCustomControls::CheckMouseWheel (DeviceInput* pInput)
+ 
+ void CFolderCustomControls::RebindWheel(int nUpAction,int nDownAction)
+ {
+-	char szDevice[64];
+-    g_pLTClient->GetDeviceName (DEVICETYPE_MOUSE, szDevice, sizeof(szDevice));
+-
+ 	// Set the binding
+ 	//rangebind "##mouse" "##z-axis" 0.100000 255.000000 "Forward" -255.000000 -0.100000 "Backward" 
+ 	char tempStr[512] = "";
+@@ -1100,9 +1105,10 @@ void CFolderCustomControls::RebindWheel(int nUpAction,int nDownAction)
+ 		sprintf(downStr,"-0.100000 -255.0 \"%s\"",CommandName(nDownAction));
+ 	}
+ 
+-	sprintf(tempStr, "rangebind \"%s\" \"##z-axis\" %s %s", szDevice, upStr, downStr);
++	sprintf(tempStr, "rangebind \"##mouse\" \"##z-axis\" %s %s", upStr, downStr);
+     g_pLTClient->CPrint(tempStr);
+     g_pLTClient->RunConsoleString(tempStr);
++    m_bControlChanged = LTTRUE;
+ }
+ 
+ 
 diff --git a/NOLF/ClientShellDLL/FolderDisplay.cpp b/NOLF/ClientShellDLL/FolderDisplay.cpp
 index 79c401b..ce0007f 100644
 --- a/NOLF/ClientShellDLL/FolderDisplay.cpp
@@ -1181,6 +1446,60 @@ index 1b5e061..5ae018a 100644
  
  /* font test 
  		pFont = g_pInterfaceResMgr->GetTitleFont();
+diff --git a/NOLF/ClientShellDLL/FolderMouse.cpp b/NOLF/ClientShellDLL/FolderMouse.cpp
+index c6dd78c..6a167ad 100644
+--- a/NOLF/ClientShellDLL/FolderMouse.cpp
++++ b/NOLF/ClientShellDLL/FolderMouse.cpp
+@@ -11,7 +11,6 @@
+ #include "InterfaceMgr.h"
+ #include "GameSettings.h"
+ 
+-extern VarTrack g_vtOldMouseLook;
+ 
+ namespace
+ {
+@@ -82,11 +81,6 @@ LTBOOL CFolderMouse::Build()
+ 	pSlider->SetSliderRange(50, 150);
+ 	pSlider->SetSliderIncrement(5);
+ 
+-	//Always mouse look
+-	pToggle = AddToggle(IDS_OLD_MOUSELOOK, IDS_HELP_OLD_MOUSELOOK, kGap, &m_bOldMouseLook);
+-	pToggle->SetOnString(IDS_YES);
+-	pToggle->SetOffString(IDS_NO);
+-
+ 	// Make sure to call the base class
+ 	if (! CBaseFolder::Build()) return LTFALSE;
+ 
+@@ -122,8 +116,6 @@ void CFolderMouse::OnFocus(LTBOOL bFocus)
+ 		float fTemp = GetConsoleFloat("VehicleTurnRateScale",1.0f);
+ 		m_nVehicleTurn = (int)(100.0f * fTemp);
+ 
+-		m_bOldMouseLook = g_vtOldMouseLook.GetFloat();
+-
+         UpdateData(LTFALSE);
+ 	}
+ 	else
+@@ -140,8 +132,6 @@ void CFolderMouse::OnFocus(LTBOOL bFocus)
+ 		float fTemp = (float)m_nVehicleTurn / 100.0f;
+ 		WriteConsoleFloat("VehicleTurnRateScale",fTemp);
+ 
+-		WriteConsoleInt("OldMouseLook", m_bOldMouseLook);
+-
+ 		// Just to be safe save the config incase anything changed...
+ 
+         g_pLTClient->WriteConfigFile("autoexec.cfg");
+diff --git a/NOLF/ClientShellDLL/FolderMouse.h b/NOLF/ClientShellDLL/FolderMouse.h
+index 3ab5f20..2dfa9c8 100644
+--- a/NOLF/ClientShellDLL/FolderMouse.h
++++ b/NOLF/ClientShellDLL/FolderMouse.h
+@@ -28,7 +28,6 @@ protected:
+ 
+     LTBOOL	m_bInvertY;
+     LTBOOL	m_bMouseLook;
+-	LTBOOL  m_bOldMouseLook;
+ 	int		m_nInputRate;
+ 	int		m_nSensitivity;
+ 	int	  	m_nVehicleTurn;
 diff --git a/NOLF/ClientShellDLL/FolderSave.cpp b/NOLF/ClientShellDLL/FolderSave.cpp
 index f50a5ae..65395ed 100644
 --- a/NOLF/ClientShellDLL/FolderSave.cpp
@@ -1232,8 +1551,24 @@ index ec3b405..e4308f9 100644
  
  
  };
+diff --git a/NOLF/ClientShellDLL/FolderWeaponControls.cpp b/NOLF/ClientShellDLL/FolderWeaponControls.cpp
+index 9e1dd42..eea70ad 100644
+--- a/NOLF/ClientShellDLL/FolderWeaponControls.cpp
++++ b/NOLF/ClientShellDLL/FolderWeaponControls.cpp
+@@ -145,9 +145,9 @@ void CFolderWeaponControls::WriteBindings()
+ 
+ 		sprintf(action,"Weapon_%d",nWpnNum);
+ 		if (i < 9)
+-			sprintf(str, "rangebind \"%s\" \"%s\" 0 0 \"%s\"", ptr->strDeviceName, szTriggers[i], action);
++			sprintf(str, "rangebind \"%s\" \"%s\" 0 0 \"%s\"", InputDeviceAlias(DEVICETYPE_KEYBOARD, ptr->strDeviceName), szTriggers[i], action);
+ 		else
+-			sprintf(str, "rangebind \"%s\" \"##11\" 0 0 \"%s\"", ptr->strDeviceName, action);
++			sprintf(str, "rangebind \"%s\" \"##11\" 0 0 \"%s\"", InputDeviceAlias(DEVICETYPE_KEYBOARD, ptr->strDeviceName), action);
+ 			
+         g_pLTClient->RunConsoleString(str);
+ 	}
 diff --git a/NOLF/ClientShellDLL/GameClientShell.cpp b/NOLF/ClientShellDLL/GameClientShell.cpp
-index af86183..afec17b 100644
+index af86183..a861ebd 100644
 --- a/NOLF/ClientShellDLL/GameClientShell.cpp
 +++ b/NOLF/ClientShellDLL/GameClientShell.cpp
 @@ -12,6 +12,7 @@
@@ -1271,14 +1606,34 @@ index af86183..afec17b 100644
  	// Unhook the AssertMgr and let the CRT handle asserts once again
  
  	CAssertMgr::Disable();
-@@ -1149,11 +1156,13 @@ uint32 CGameClientShell::OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid)
+@@ -1007,14 +1014,12 @@ void CGameClientShell::ClearBindings()
+ 			continue;
+ 		}
+ 
+-		char str[128];
++		char str[256], strTrigger[128];
+ 		DeviceBinding* ptr = pBindings;
+ 		while (ptr)
+ 		{
+-			if (ptr->strTriggerName[0] == ';')
+-				sprintf(str, "rangebind \"%s\" \"##39\" 0 0 \"\"", ptr->strDeviceName);
+-			else
+-				sprintf(str, "rangebind \"%s\" \"%s\" 0 0 \"\"", ptr->strDeviceName, ptr->strTriggerName);
++			GetTriggerAlias(devices[i], ptr->strTriggerName, strTrigger, sizeof(strTrigger));
++			sprintf(str, "rangebind \"%s\" \"%s\" 0 0 \"\"", InputDeviceAlias(devices[i], ptr->strDeviceName), strTrigger);
+ 			g_pLTClient->RunConsoleString(str);
+ 
+ 			ptr = ptr->pNext;
+@@ -1149,11 +1154,15 @@ uint32 CGameClientShell::OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid)
  	// Init new console vars
  	g_vtLockFPS.Init(g_pLTClient, "FramerateLock", NULL, 1.0f);
  	g_vtShowFPS.Init(g_pLTClient, "ShowFramerate", NULL, 0.0f);
 -	g_vtOldMouseLook.Init(g_pLTClient, "OldMouseLook", NULL, 0.0f);
 +	// DirectInput takes the raw mouse input of the whole process on current Windows versions, SDL
-+	// never sees any movement then.  So read the mouse through the engine by default.
++	// never sees any movement then.  So the mouse is always read through the engine, whatever an
++	// older configuration says.
 +	g_vtOldMouseLook.Init(g_pLTClient, "OldMouseLook", NULL, 1.0f);
++	g_vtOldMouseLook.SetFloat(1.0f);
  	g_vtNoFunMenus.Init(g_pLTClient, "NoFunMenus", NULL, 0.0f);
  	g_vtLockCinematicAspectRatio.Init(g_pLTClient, "RestrictCinematicsTo4x3", NULL, 0.0f);
  	g_vtQuickSwitch.Init(g_pLTClient, "QuickSwitch", NULL, 0.0f);
@@ -1287,7 +1642,50 @@ index af86183..afec17b 100644
  	g_vtUseGOTYMenu.Init(g_pLTClient, "UseGotyMenu", NULL, 1.0f);
  	g_vtNoRawInput.Init(g_pLTClient, "NoRawInput", NULL, 0.0f);
  	g_vtConsoleBackdrop.Init(g_pLTClient, "ConsoleBackdrop", NULL, 0.0f);
-@@ -1935,6 +1944,8 @@ void CGameClientShell::Update()
+@@ -1518,12 +1527,7 @@ uint32 CGameClientShell::OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid)
+ 			WriteConsoleFloat("BulletHoles", 100.0f);
+ 
+ 			// Reset controls
+-			LTRESULT result = g_pLTClient->ReadConfigFile("defctrls.cfg");
+-			if (result != LT_ERROR)
+-			{
+-				ClearBindings();
+-				g_pLTClient->ReadConfigFile("defctrls.cfg");
+-			}
++			LoadDefaultControls();
+ 
+ 			SDL_Log("One time upgrade to 1.006! Controls reset.");
+ 		}
+@@ -1531,6 +1535,18 @@ uint32 CGameClientShell::OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid)
+ 
+ 	WriteConsoleFloat("ModPatchNum", g_pVersionMgr->GetLatestPatchVersion());
+ 
++	// These two are newer than the action list in the configuration of the original game
++	g_pLTClient->RunConsoleString("AddAction ToggleConsole 80");
++	g_pLTClient->RunConsoleString("AddAction ToggleZoom 81");
++
++	// Configurations written before the ## names were used have lost their mouse buttons
++	if (!GetConsoleInt("MouseButtonsRestored", 0))
++	{
++		EnsureMouseButtons();
++		WriteConsoleInt("MouseButtonsRestored", 1);
++	}
++	m_InterfaceMgr.GetSettings()->ImplementMouseSensitivity();
++
+ 	// Save any changes from the upgrade!
+ 	g_pLTClient->WriteConfigFile("autoexec.cfg");
+ 
+@@ -1567,6 +1583,9 @@ void CGameClientShell::OnEngineTerm()
+ 
+ 	m_Music.Term();
+ 	m_LightScaleMgr.Term();
++
++	// The engine keeps printing after this DLL is gone, so its functions have to be restored
++	delete g_pDetourMgr;
+ }
+ 
+ // ----------------------------------------------------------------------- //
+@@ -1935,6 +1954,8 @@ void CGameClientShell::Update()
  	// Update the interface (don't do anything if the interface mgr
  	// handles the update...)
  
@@ -1296,7 +1694,7 @@ index af86183..afec17b 100644
  	if (m_InterfaceMgr.Update())
  	{
  		// Actually this is always on top
-@@ -8741,6 +8752,9 @@ LRESULT CALLBACK HookedWindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
+@@ -8741,6 +8762,9 @@ LRESULT CALLBACK HookedWindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
  		return 0;
  	}
  
@@ -1306,7 +1704,7 @@ index af86183..afec17b 100644
  	switch(uMsg)
  	{
  		HANDLE_MSG(hWnd, WM_LBUTTONUP, CGameClientShell::OnLButtonUp);
-@@ -8765,7 +8779,7 @@ void CGameClientShell::OnChar(HWND hWnd, char c, int rep)
+@@ -8765,7 +8789,7 @@ void CGameClientShell::OnChar(HWND hWnd, char c, int rep)
  
  void CGameClientShell::OnLButtonUp(HWND hWnd, int x, int y, UINT keyFlags)
  {
@@ -1315,7 +1713,7 @@ index af86183..afec17b 100644
  }
  
  void CGameClientShell::OnLButtonDown(HWND hwnd, BOOL fDoubleClick, int x, int y, UINT keyFlags)
-@@ -8782,34 +8796,34 @@ void CGameClientShell::OnLButtonDown(HWND hwnd, BOOL fDoubleClick, int x, int y,
+@@ -8782,34 +8806,34 @@ void CGameClientShell::OnLButtonDown(HWND hwnd, BOOL fDoubleClick, int x, int y,
  		g_tmrDblClick.Start(.5);
  	}*/
  
@@ -1356,7 +1754,7 @@ index af86183..afec17b 100644
  }
  
  BOOL OnSetCursor(HWND hwnd, HWND hwndCursor, UINT codeHitTest, UINT msg)
-@@ -8882,6 +8896,14 @@ BOOL HookWindow()
+@@ -8882,6 +8906,14 @@ BOOL HookWindow()
  		ClipCursor(&wndRect);
  	}
  
@@ -1371,6 +1769,71 @@ index af86183..afec17b 100644
  	g_SDLWindow = SDL_CreateWindowFrom(g_hMainWnd);
  
  	if(g_SDLWindow) {
+diff --git a/NOLF/ClientShellDLL/GameSettings.cpp b/NOLF/ClientShellDLL/GameSettings.cpp
+index 6c85070..e1aa9bd 100644
+--- a/NOLF/ClientShellDLL/GameSettings.cpp
++++ b/NOLF/ClientShellDLL/GameSettings.cpp
+@@ -241,54 +241,12 @@ void CGameSettings::ImplementMouseSensitivity()
+ 
+ 	float nMouseSensitivity = GetFloatVar("MouseSensitivity");
+ 
+-	// get the mouse device name
+-
+-	char strDevice[128];
+-	memset (strDevice, 0, 128);
+-    LTRESULT result = m_pClientDE->GetDeviceName (DEVICETYPE_MOUSE, strDevice, 127);
+-	if (result == LT_OK)
+-	{
+-		// get mouse x- and y- axis names
+-
+-		char strXAxis[32];
+-		memset (strXAxis, 0, 32);
+-		char strYAxis[32];
+-		memset (strYAxis, 0, 32);
+-
+-        LTBOOL bFoundXAxis = LTFALSE;
+-        LTBOOL bFoundYAxis = LTFALSE;
+-
+-		DeviceObject* pList = m_pClientDE->GetDeviceObjects (DEVICETYPE_MOUSE);
+-		DeviceObject* ptr = pList;
+-		while (ptr)
+-		{
+-			if (ptr->m_ObjectType == CONTROLTYPE_XAXIS)
+-			{
+-				SAFE_STRCPY(strXAxis, ptr->m_ObjectName);
+-                bFoundXAxis = LTTRUE;
+-			}
+-
+-			if (ptr->m_ObjectType == CONTROLTYPE_YAXIS)
+-			{
+-				SAFE_STRCPY(strYAxis, ptr->m_ObjectName);
+-                bFoundYAxis = LTTRUE;
+-			}
+-
+-			ptr = ptr->m_pNext;
+-		}
+-		if (pList) m_pClientDE->FreeDeviceObjects (pList);
+-
+-		if (bFoundXAxis && bFoundYAxis)
+-		{
+-			// run the console string
+-
+-			char strConsole[64];
+-			sprintf (strConsole, "scale \"%s\" \"%s\" %f", strDevice, strXAxis, 0.00125f + ((float)nMouseSensitivity * 0.001125f));
+-			m_pClientDE->RunConsoleString (strConsole);
+-			sprintf (strConsole, "scale \"%s\" \"%s\" %f", strDevice, strYAxis, 0.00125f + ((float)nMouseSensitivity * 0.001125f));
+-			m_pClientDE->RunConsoleString (strConsole);
+-		}
+-	}
++	char strConsole[64];
++	float fScale = 0.00125f + nMouseSensitivity * 0.001125f;
++	sprintf (strConsole, "scale \"##mouse\" \"##x-axis\" %f", fScale);
++	m_pClientDE->RunConsoleString (strConsole);
++	sprintf (strConsole, "scale \"##mouse\" \"##y-axis\" %f", fScale);
++	m_pClientDE->RunConsoleString (strConsole);
+ }
+ 
+ 
 diff --git a/NOLF/ClientShellDLL/InterfaceMgr.cpp b/NOLF/ClientShellDLL/InterfaceMgr.cpp
 index 4f4b647..b02dedd 100644
 --- a/NOLF/ClientShellDLL/InterfaceMgr.cpp
@@ -2028,10 +2491,10 @@ index 9a640ad..95e83c8 100644
  	for (int i = 0; i < 10; i++)
 diff --git a/NOLF/ClientShellDLL/UICanvas.cpp b/NOLF/ClientShellDLL/UICanvas.cpp
 new file mode 100644
-index 0000000..73b7154
+index 0000000..6373ece
 --- /dev/null
 +++ b/NOLF/ClientShellDLL/UICanvas.cpp
-@@ -0,0 +1,541 @@
+@@ -0,0 +1,654 @@
 +// UICanvas.cpp: resolution independent 2D canvas for the interface.
 +
 +#include "stdafx.h"
@@ -2118,9 +2581,153 @@ index 0000000..73b7154
 +		return rcSrc.right > rcSrc.left && rcSrc.bottom > rcSrc.top;
 +	}
 +
++	// Surfaces of lithtech.exe 1.004, which is verified before the first use
++	struct EngineSurface
++	{
++		uint8	pad[0xC];
++		void	*hBuffer;	// 0C
++		int		nWidth;		// 10
++		int		nHeight;	// 14
++		int		nPitch;		// 18
++		uint32	nFlags;		// 1C
++	};
++
++	const uint32 SURFACE_OPTIMIZED = 2;
++	const uint32 SURFACE_DIRTY = 4;
++
++	uint8 *EngineAddr(uint32 nAddr)
++	{
++		return (uint8*)GetModuleHandle(NULL) + (nAddr - 0x400000);
++	}
++
++	bool IsKnownEngine()
++	{
++		static int s_nKnown = -1;
++		if (s_nKnown < 0)
++		{
++			// push hBuffer / call [render + D4h] / or [surface + 1Ch], 4
++			static const uint8 sig1[] = { 0xFF, 0x90, 0xD4, 0x00, 0x00, 0x00 };
++			static const uint8 sig2[] = { 0xFF, 0x91, 0xD8, 0x00, 0x00, 0x00 };
++			const uint8 *p1 = EngineAddr(0x40C3CA), *p2 = EngineAddr(0x40CC28);
++			s_nKnown = !IsBadReadPtr(p1, 6) && !IsBadReadPtr(p2, 6) && !memcmp(p1, sig1, 6) && !memcmp(p2, sig2, 6);
++			if (!s_nKnown) SDL_Log("UICanvas: unknown lithtech.exe, direct pixel access is disabled");
++		}
++		return s_nKnown == 1;
++	}
++
++	// The engine copies a surface that is not a texture into the locked back buffer, which costs
++	// several milliseconds per draw at high resolutions.  So small images are drawn as textures.
++	// Interface textures have 15 bit colours, large pictures keep the slow way for their quality.
++	const int kMaxTexturePixels = 512 * 512;
++
++	inline uint32 &Flags(HSURFACE hSurf) { return ((EngineSurface*)hSurf)->nFlags; }
++
++	bool WantsTexture(HSURFACE hDest, HSURFACE hSrc)
++	{
++		if (!s_bOptimized2D || !UICanvas::IsScreen(hDest) || !IsKnownEngine()) return false;
++		if (Flags(hSrc) & SURFACE_OPTIMIZED) return false;
++		int nWidth, nHeight;
++		UICanvas::DeviceDims(hSrc, nWidth, nHeight);
++		return nWidth * nHeight <= kMaxTexturePixels;
++	}
++
++	// The renderer ignores the alpha of these textures, so an image with a transparent colour is
++	// split in two: the mask cuts its shape out of the screen, then the colours are added.
++	struct KeyedImage
++	{
++		HSURFACE	hMask;
++		HSURFACE	hColor;
++		HLTCOLOR	hKey;
++	};
++	std::unordered_map<HSURFACE, KeyedImage> s_Keyed;
++
++	void FreeKeyed(HSURFACE hSrc)
++	{
++		auto it = s_Keyed.find(hSrc);
++		if (it == s_Keyed.end()) return;
++		s_Raw.DeleteSurface(it->second.hMask);
++		s_Raw.DeleteSurface(it->second.hColor);
++		s_Keyed.erase(it);
++	}
++
++	const KeyedImage* GetKeyed(HSURFACE hSrc, HLTCOLOR hKey)
++	{
++		hKey &= 0xFFFFFF;
++		auto it = s_Keyed.find(hSrc);
++		if (it != s_Keyed.end())
++		{
++			if (it->second.hKey == hKey && !(Flags(hSrc) & SURFACE_DIRTY)) return &it->second;
++			FreeKeyed(hSrc);
++		}
++
++		int nWidth, nHeight;
++		UICanvas::DeviceDims(hSrc, nWidth, nHeight);
++		KeyedImage image = { s_Raw.CreateSurface(nWidth, nHeight), s_Raw.CreateSurface(nWidth, nHeight), hKey };
++		UICanvas::Pixels src, mask, color;
++		bool bDone = false;
++		if (image.hMask && image.hColor && UICanvas::Lock(hSrc, src))
++		{
++			if (src.nBytes == 4 && UICanvas::Lock(image.hMask, mask))
++			{
++				if (UICanvas::Lock(image.hColor, color))
++				{
++					for (int y = 0; y < nHeight; y++)
++					{
++						const uint32 *pSrc = (const uint32*)(src.pBits + y * src.nPitch);
++						uint32 *pMask = (uint32*)(mask.pBits + y * mask.nPitch);
++						uint32 *pColor = (uint32*)(color.pBits + y * color.nPitch);
++						for (int x = 0; x < nWidth; x++)
++						{
++							uint32 c = pSrc[x] & 0xFFFFFF;
++							pMask[x] = c == hKey ? 0 : 0xFFFFFF;
++							pColor[x] = c == hKey ? 0 : c;
++						}
++					}
++					bDone = true;
++					UICanvas::Unlock(image.hColor);
++				}
++				UICanvas::Unlock(image.hMask);
++			}
++			UICanvas::Unlock(hSrc);
++			Flags(hSrc) &= ~SURFACE_DIRTY;		// set again by the engine when the image changes
++		}
++		if (!bDone)
++		{
++			if (image.hMask) s_Raw.DeleteSurface(image.hMask);
++			if (image.hColor) s_Raw.DeleteSurface(image.hColor);
++			return LTNULL;
++		}
++		s_pClient->OptimizeSurface(image.hMask, LTNULL);
++		s_pClient->OptimizeSurface(image.hColor, LTNULL);
++		return &(s_Keyed[hSrc] = image);
++	}
++
++	LTRESULT RawCopy(HSURFACE hDest, HSURFACE hSrc, LTRect &rcDest, LTRect &rcSrc)
++	{
++		bool bSameSize = (rcDest.right - rcDest.left) == (rcSrc.right - rcSrc.left)
++					  && (rcDest.bottom - rcDest.top) == (rcSrc.bottom - rcSrc.top);
++		return bSameSize ? s_Raw.DrawSurfaceToSurface(hDest, hSrc, &rcSrc, rcDest.left, rcDest.top)
++						 : s_Raw.ScaleSurfaceToSurface(hDest, hSrc, &rcDest, &rcSrc);
++	}
++
 +	LTRESULT Blit(BlitMode eMode, HSURFACE hDest, HSURFACE hSrc, LTRect rcDest, LTRect rcSrc, HLTCOLOR hKey, HLTCOLOR hFill)
 +	{
 +		if (!ClipBlit(hDest, rcDest, rcSrc)) return LT_OK;
++
++		if (eMode != BLIT_SOLID && WantsTexture(hDest, hSrc))
++		{
++			if (eMode == BLIT_COPY)
++				s_pClient->OptimizeSurface(hSrc, LTNULL);
++			else if (const KeyedImage *pImage = GetKeyed(hSrc, hKey))
++			{
++				s_pClient->SetOptimized2DBlend(LTSURFACEBLEND_MASK);
++				RawCopy(hDest, pImage->hMask, rcDest, rcSrc);
++				s_pClient->SetOptimized2DBlend(LTSURFACEBLEND_ADD);
++				LTRESULT dr = RawCopy(hDest, pImage->hColor, rcDest, rcSrc);
++				s_pClient->SetOptimized2DBlend(LTSURFACEBLEND_ALPHA);
++				return dr;
++			}
++		}
 +
 +		bool bSameSize = (rcDest.right - rcDest.left) == (rcSrc.right - rcSrc.left)
 +					  && (rcDest.bottom - rcDest.top) == (rcSrc.bottom - rcSrc.top);
@@ -2133,8 +2740,7 @@ index 0000000..73b7154
 +			return bSameSize ? s_Raw.DrawSurfaceSolidColor(hDest, hSrc, &rcSrc, rcDest.left, rcDest.top, hKey, hFill)
 +							 : s_Raw.ScaleSurfaceToSurfaceSolidColor(hDest, hSrc, &rcDest, &rcSrc, hKey, hFill);
 +		default:
-+			return bSameSize ? s_Raw.DrawSurfaceToSurface(hDest, hSrc, &rcSrc, rcDest.left, rcDest.top)
-+							 : s_Raw.ScaleSurfaceToSurface(hDest, hSrc, &rcDest, &rcSrc);
++			return RawCopy(hDest, hSrc, rcDest, rcSrc);
 +		}
 +	}
 +
@@ -2225,6 +2831,7 @@ index 0000000..73b7154
 +	LTRESULT cv_DeleteSurface(HSURFACE hSurf)
 +	{
 +		s_Surfaces.erase(hSurf);
++		FreeKeyed(hSurf);
 +		return s_Raw.DeleteSurface(hSurf);
 +	}
 +
@@ -2360,38 +2967,6 @@ index 0000000..73b7154
 +	// renderer's own lock is used.  Addresses belong to lithtech.exe 1.004, which is
 +	// verified before the first use.
 +
-+	struct EngineSurface
-+	{
-+		uint8	pad[0xC];
-+		void	*hBuffer;	// 0C
-+		int		nWidth;		// 10
-+		int		nHeight;	// 14
-+		int		nPitch;		// 18
-+		uint32	nFlags;		// 1C
-+	};
-+
-+	const uint32 SURFACE_DIRTY = 4;
-+
-+	uint8 *EngineAddr(uint32 nAddr)
-+	{
-+		return (uint8*)GetModuleHandle(NULL) + (nAddr - 0x400000);
-+	}
-+
-+	bool IsKnownEngine()
-+	{
-+		static int s_nKnown = -1;
-+		if (s_nKnown < 0)
-+		{
-+			// push hBuffer / call [render + D4h] / or [surface + 1Ch], 4
-+			static const uint8 sig1[] = { 0xFF, 0x90, 0xD4, 0x00, 0x00, 0x00 };
-+			static const uint8 sig2[] = { 0xFF, 0x91, 0xD8, 0x00, 0x00, 0x00 };
-+			const uint8 *p1 = EngineAddr(0x40C3CA), *p2 = EngineAddr(0x40CC28);
-+			s_nKnown = !IsBadReadPtr(p1, 6) && !IsBadReadPtr(p2, 6) && !memcmp(p1, sig1, 6) && !memcmp(p2, sig2, 6);
-+			if (!s_nKnown) SDL_Log("UICanvas: unknown lithtech.exe, direct pixel access is disabled");
-+		}
-+		return s_nKnown == 1;
-+	}
-+
 +	typedef uint8*	(*LockFn)(void *hBuffer);
 +	typedef void	(*UnlockFn)(void *hBuffer);
 +}
@@ -2449,6 +3024,7 @@ index 0000000..73b7154
 +	CANVAS_UNHOOK(SetCameraRect)
 +#undef CANVAS_UNHOOK
 +	s_Surfaces.clear();
++	s_Keyed.clear();
 +	s_pClient = LTNULL;
 +}
 +
