@@ -776,7 +776,7 @@ index 0d62730..0092db6 100644
      if (pFont == LTNULL)
  		pFont = GetDefaultFont();
 diff --git a/NOLF/ClientShellDLL/ClientShellDLL.vcxproj b/NOLF/ClientShellDLL/ClientShellDLL.vcxproj
-index 3ed9b03..06c9e20 100644
+index 3ed9b03..94d3b6b 100644
 --- a/NOLF/ClientShellDLL/ClientShellDLL.vcxproj
 +++ b/NOLF/ClientShellDLL/ClientShellDLL.vcxproj
 @@ -1,4 +1,4 @@
@@ -785,66 +785,138 @@ index 3ed9b03..06c9e20 100644
  <Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
    <ItemGroup Label="ProjectConfigurations">
      <ProjectConfiguration Include="Debug|Win32">
-@@ -481,6 +481,9 @@ call "D:\GameDev\no-one-lives-forever-master\NOLF\_after_build_debug.bat"</Comma
+@@ -481,6 +481,10 @@ call "D:\GameDev\no-one-lives-forever-master\NOLF\_after_build_debug.bat"</Comma
      <ClCompile Include="ObjEditMgr.cpp" />
      <ClCompile Include="ObjSpriteFX.cpp" />
      <ClCompile Include="OptimizedRenderer.cpp" />
 +    <ClCompile Include="UICanvas.cpp" />
 +    <ClCompile Include="EditCtrl.cpp" />
 +    <ClCompile Include="AtlasFont.cpp" />
++    <ClCompile Include="InputNames.cpp" />
      <ClCompile Include="ParticleExplosionFX.cpp" />
      <ClCompile Include="ParticleShowerFX.cpp" />
      <ClCompile Include="ParticleSystemFX.cpp" />
 diff --git a/NOLF/ClientShellDLL/ClientUtilities.cpp b/NOLF/ClientShellDLL/ClientUtilities.cpp
-index 65d264b..649ea6a 100644
+index 65d264b..8fd91ba 100644
 --- a/NOLF/ClientShellDLL/ClientUtilities.cpp
 +++ b/NOLF/ClientShellDLL/ClientUtilities.cpp
-@@ -526,7 +526,7 @@ namespace
- 		"F", 'F',
- 		"G", 'G',
- 		"H", 'H',
--		"O", 'I',
-+		"I", 'I',
- 		"J", 'J',
- 		"K", 'K',
- 		"L", 'L',
-@@ -601,6 +601,35 @@ namespace
- 	};
+@@ -11,6 +11,7 @@
+ // ----------------------------------------------------------------------- //
+ 
+ #include "stdafx.h"
++#include "InputNames.h"
+ #include <stdlib.h>
+ #include "ClientUtilities.h"
+ #include "GameClientShell.h"
+@@ -500,107 +501,6 @@ void PlayWeaponSound(WEAPON *pWeapon, LTVector vPos, PlayerSoundId eSoundId,
+ 	}
  }
  
-+// Trigger names are key names of the active keyboard layout ("Left", "Alt", "Caps Lock"...),
-+// they only match the table above on some systems.  Compare with the names Windows gives.
-+static int TriggerToKey(const char *pName)
-+{
-+	for (int k = 0; s_KeyDefs[k].m_VKCode >= 0; k++)
-+	{
-+		if (stricmp(s_KeyDefs[k].m_pName, pName) == 0) return s_KeyDefs[k].m_VKCode;
-+	}
-+
-+	for (int nScan = 1; nScan < 256; nScan++)
-+	{
-+		char szKey[128];
-+		LONG lParam = ((nScan & 0x7F) << 16) | ((nScan & 0x80) << 17);
-+		if (GetKeyNameTextA(lParam, szKey, sizeof(szKey)) > 0 && stricmp(szKey, pName) == 0)
-+		{
-+			UINT nVK = MapVirtualKey((nScan & 0x7F) | ((nScan & 0x80) ? 0xE000 : 0), MAPVK_VSC_TO_VK_EX);
-+			switch (nVK)
-+			{
-+				case VK_LSHIFT:		case VK_RSHIFT:		return VK_SHIFT;
-+				case VK_LCONTROL:	case VK_RCONTROL:	return VK_CONTROL;
-+				case VK_LMENU:		case VK_RMENU:		return VK_MENU;
-+				case 0:				break;
-+				default:			return (int)nVK;
-+			}
-+		}
-+	}
-+	return -1;
-+}
-+
+-namespace
+-{
+-	struct KeyDef
+-	{
+-		char *m_pName;
+-		int m_VKCode;
+-	};
+-
+-//************************************************************************************
+-//** HACK WARNING
+-//**   This table MUST match the g_Keys[] table in the engine's InputSim.cpp
+-//************************************************************************************
+-
+-	KeyDef s_KeyDefs[] =
+-	{
+-		"Left Alt", VK_MENU,
+-		"Right Alt", VK_MENU,
+-
+-		"A", 'A',
+-		"B", 'B',
+-		"C", 'C',
+-		"D", 'D',
+-		"E", 'E',
+-		"F", 'F',
+-		"G", 'G',
+-		"H", 'H',
+-		"O", 'I',
+-		"J", 'J',
+-		"K", 'K',
+-		"L", 'L',
+-		"M", 'M',
+-		"N", 'N',
+-		"O", 'O',
+-		"P", 'P',
+-		"Q", 'Q',
+-		"R", 'R',
+-		"S", 'S',
+-		"T", 'T',
+-		"U", 'U',
+-		"V", 'V',
+-		"W", 'W',
+-		"X", 'X',
+-		"Y", 'Y',
+-		"Z", 'Z',
+-
+-		"1", '1',
+-		"2", '2',
+-		"3", '3',
+-		"4", '4',
+-		"5", '5',
+-		"6", '6',
+-		"7", '7',
+-		"8", '8',
+-		"9", '9',
+-		"0", '0',
+-
+-		"Numpad 0", VK_NUMPAD0,
+-		"Numpad 1", VK_NUMPAD1,
+-		"Numpad 2", VK_NUMPAD2,
+-		"Numpad 3", VK_NUMPAD3,
+-		"Numpad 4", VK_NUMPAD4,
+-		"Numpad 5", VK_NUMPAD5,
+-		"Numpad 6", VK_NUMPAD6,
+-		"Numpad 7", VK_NUMPAD7,
+-		"Numpad 8", VK_NUMPAD8,
+-		"Numpad 9", VK_NUMPAD9,
+-		"Numpad +", VK_ADD,
+-		"Numpad -", VK_SUBTRACT,
+-		"Numpad *", VK_MULTIPLY,
+-		"Numpad /", VK_DIVIDE,
+-
+-		"Up Arrow", VK_UP,
+-		"Left Arrow", VK_LEFT,
+-		"Down Arrow", VK_DOWN,
+-		"Right Arrow", VK_RIGHT,
+-		"PgUp", VK_PRIOR,
+-		"PgDn", VK_NEXT,
+-		"Home", VK_HOME,
+-		"End", VK_END,
+-
+-		"Backspace", VK_BACK,
+-		"Tab", VK_TAB,
+-		"Enter", VK_RETURN,
+-		"Left Ctrl", VK_CONTROL,
+-		"Right Ctrl", VK_CONTROL,
+-		"Left Shift", VK_SHIFT,
+-		"Right Shift", VK_SHIFT,
+-		"Space", VK_SPACE,
+-		"CapsLock", VK_CAPITAL,
+-
+-		// Hack for console!
+-		"`", VK_OEM_3,
+-		"ScrollLock", VK_SCROLL,
+-		"NumLock", VK_NUMLOCK,
+-		"Insert", VK_INSERT,
+-		"Delete", VK_DELETE,
+-
+-		"",-999,
+-	};
+-}
+-
  int GetCommandKey(int nActionCode)
  {
  	int nKey = -1;
-@@ -620,13 +649,7 @@ int GetCommandKey(int nActionCode)
+@@ -620,13 +520,7 @@ int GetCommandKey(int nActionCode)
  
  			if (pAction->nActionCode == nActionCode)
  			{
@@ -855,11 +927,11 @@ index 65d264b..649ea6a 100644
 -				}
 -
 -				nKey = s_KeyDefs[k].m_VKCode;
-+				nKey = TriggerToKey(ptr->strTriggerName);
++				nKey = InputNames::KeyCode(ptr->strTriggerName);
  				bFound = LTTRUE;
  			}
  
-@@ -660,13 +683,7 @@ void GetCommandKeyStr(int nActionCode, char *pBuf, int nBufLen)
+@@ -660,13 +554,7 @@ void GetCommandKeyStr(int nActionCode, char *pBuf, int nBufLen)
  		{
  			if (pAction->nActionCode == nActionCode)
  			{
@@ -870,11 +942,11 @@ index 65d264b..649ea6a 100644
 -				}
 -
 -				strncpy(pBuf, s_KeyDefs[k].m_pName, nBufLen);
-+				strncpy(pBuf, ptr->strTriggerName, nBufLen);
++				InputNames::Label(DEVICETYPE_KEYBOARD, ptr->strTriggerName, pBuf, nBufLen);
  				bFound = LTTRUE;
  			}
  
-@@ -680,4 +697,83 @@ void GetCommandKeyStr(int nActionCode, char *pBuf, int nBufLen)
+@@ -680,4 +568,30 @@ void GetCommandKeyStr(int nActionCode, char *pBuf, int nBufLen)
  
  	return;
  
@@ -882,66 +954,12 @@ index 65d264b..649ea6a 100644
 \ No newline at end of file
 +}
 +
-+static uint32 GetTriggerType(uint32 nDeviceType, const char *pszName)
-+{
-+	uint32 nType = CONTROLTYPE_UNKNOWN;
-+	DeviceObject *pObjects = g_pLTClient->GetDeviceObjects(nDeviceType);
-+	for (DeviceObject *pObj = pObjects; pObj; pObj = pObj->m_pNext)
-+	{
-+		if (!strcmp(pszName, pObj->m_ObjectName))
-+		{
-+			nType = pObj->m_ObjectType;
-+			break;
-+		}
-+	}
-+	if (pObjects) g_pLTClient->FreeDeviceObjects(pObjects);
-+	return nType;
-+}
-+
-+const char* InputDeviceAlias(uint32 nDeviceType, const char *pszName)
-+{
-+	if (nDeviceType == DEVICETYPE_KEYBOARD) return "##keyboard";
-+	if (nDeviceType == DEVICETYPE_MOUSE) return "##mouse";
-+	return pszName;
-+}
-+
-+void GetTriggerAlias(uint32 nDeviceType, const char *pszName, char *pBuf, int nBufLen)
-+{
-+	if (nDeviceType == DEVICETYPE_MOUSE)
-+	{
-+		switch (GetTriggerType(nDeviceType, pszName))
-+		{
-+		case CONTROLTYPE_XAXIS:	_snprintf(pBuf, nBufLen, "##x-axis"); return;
-+		case CONTROLTYPE_YAXIS:	_snprintf(pBuf, nBufLen, "##y-axis"); return;
-+		case CONTROLTYPE_ZAXIS:	_snprintf(pBuf, nBufLen, "##z-axis"); return;
-+		case CONTROLTYPE_BUTTON:
-+			{
-+				// "Button 3" in any language.  Objects 0 to 2 are the axes, the buttons follow.
-+				const char *pszDigit = strpbrk(pszName, "0123456789");
-+				if (pszDigit)
-+				{
-+					_snprintf(pBuf, nBufLen, "##%d", atoi(pszDigit) + 3);
-+					return;
-+				}
-+			}
-+		}
-+	}
-+	else if (nDeviceType == DEVICETYPE_KEYBOARD && pszName[0] == ';')
-+	{
-+		// The console takes a semicolon for the end of the command
-+		_snprintf(pBuf, nBufLen, "##39");
-+		return;
-+	}
-+	_snprintf(pBuf, nBufLen, "%s", pszName);
-+	pBuf[nBufLen - 1] = 0;
-+}
-+
 +void EnsureMouseButtons()
 +{
 +	DeviceBinding *pBindings = g_pLTClient->GetDeviceBindings(DEVICETYPE_MOUSE);
 +	LTBOOL bFound = LTFALSE;
 +	for (DeviceBinding *ptr = pBindings; ptr && !bFound; ptr = ptr->pNext)
-+		bFound = ptr->pActionHead && GetTriggerType(DEVICETYPE_MOUSE, ptr->strTriggerName) == CONTROLTYPE_BUTTON;
++		bFound = ptr->pActionHead && InputNames::Type(DEVICETYPE_MOUSE, ptr->strTriggerName) == CONTROLTYPE_BUTTON;
 +	if (pBindings) g_pLTClient->FreeDeviceBindings(pBindings);
 +	if (bFound) return;
 +
@@ -957,22 +975,18 @@ index 65d264b..649ea6a 100644
 +	if (g_pLTClient->ReadConfigFile("defctrls.cfg") == LT_ERROR) return;
 +	g_pGameClientShell->ClearBindings();
 +	g_pLTClient->ReadConfigFile("defctrls.cfg");
-+	// The file calls them "Button 0", which only exists on English systems
++	// The file calls them "Button 0", which is only known on English systems
++	InputNames::UpdateBindings();
 +	EnsureMouseButtons();
 +}
 diff --git a/NOLF/ClientShellDLL/ClientUtilities.h b/NOLF/ClientShellDLL/ClientUtilities.h
-index 964b2ea..02ce4aa 100644
+index 964b2ea..361614e 100644
 --- a/NOLF/ClientShellDLL/ClientUtilities.h
 +++ b/NOLF/ClientShellDLL/ClientUtilities.h
-@@ -123,6 +123,17 @@ int GetCommandKey(int nActionCode);
+@@ -123,6 +123,12 @@ int GetCommandKey(int nActionCode);
  //get the name of the key bound to an action, "" if no binding can be found.
  void GetCommandKeyStr(int nActionCode, char *pBuf, int nBufLen);
  
-+// Console names of input devices and their triggers.  DirectInput reports them in the language of
-+// Windows and the engine's console drops commands with such names, so the built-in ## names are used.
-+const char* InputDeviceAlias(uint32 nDeviceType, const char *pszName);
-+void GetTriggerAlias(uint32 nDeviceType, const char *pszName, char *pBuf, int nBufLen);
-+
 +// Loads defctrls.cfg over cleared bindings
 +void LoadDefaultControls();
 +
@@ -1024,10 +1038,89 @@ index 73998c7..948b62f 100644
  	{
  		debug_delete(m_pEdit);
 diff --git a/NOLF/ClientShellDLL/DetourMgr.cpp b/NOLF/ClientShellDLL/DetourMgr.cpp
-index 614dbd4..ab692f2 100644
+index 614dbd4..9849bad 100644
 --- a/NOLF/ClientShellDLL/DetourMgr.cpp
 +++ b/NOLF/ClientShellDLL/DetourMgr.cpp
-@@ -18,6 +18,7 @@ DetourMgr::DetourMgr()
+@@ -1,4 +1,5 @@
+ #include "stdafx.h"
++#include <string>
+ #include "ltbasedefs.h"
+ #include <detours.h>
+ #include "DetourMgr.h"
+@@ -7,6 +8,72 @@
+ DetourMgr* g_pDetourMgr = NULL;
+ extern ConsoleMgr* g_pConsoleMgr;
+ 
++// FormatMessageA of Windows fails for text arguments outside ASCII when the code page of the program is UTF-8
++namespace
++{
++	decltype(&FormatMessageA) s_pfnFormatMessage = FormatMessageA;
++
++	std::string FormatInserts(const char *pszFormat, const DWORD_PTR *pArgs)
++	{
++		std::string sOut;
++		char szBuf[2048];
++		for (const char *p = pszFormat; *p; p++)
++		{
++			if (*p != '%' || !p[1]) { sOut += *p; continue; }
++			p++;
++			if (*p == '0') break;
++			if (*p == 'n') { sOut += "\r\n"; continue; }
++			// A percent sign before Chinese text is meant as one
++			if (*p & 0x80) sOut += '%';
++			if (*p < '1' || *p > '9') { sOut += *p; continue; }
++
++			int nArg = *p - '0';
++			if (p[1] >= '0' && p[1] <= '9') nArg = nArg * 10 + *++p - '0';
++
++			// The format of printf may follow between two exclamation marks
++			std::string sFormat = "%s";
++			const char *pEnd = p[1] == '!' ? strchr(p + 2, '!') : NULL;
++			if (pEnd)
++			{
++				sFormat = "%" + std::string(p + 2, pEnd);
++				p = pEnd;
++			}
++			if (sFormat == "%s")
++			{
++				const char *pszArg = (const char*)pArgs[nArg - 1];
++				sOut += pszArg ? pszArg : "(null)";
++				continue;
++			}
++			_snprintf(szBuf, sizeof(szBuf) - 1, sFormat.c_str(), pArgs[nArg - 1]);
++			szBuf[sizeof(szBuf) - 1] = 0;
++			sOut += szBuf;
++		}
++		return sOut;
++	}
++
++	DWORD WINAPI FormatMessageUtf8(DWORD dwFlags, LPCVOID pSource, DWORD dwId, DWORD dwLanguage, LPSTR pBuffer, DWORD nSize, va_list *pArgs)
++	{
++		if ((dwFlags & ~FORMAT_MESSAGE_ALLOCATE_BUFFER) != FORMAT_MESSAGE_FROM_STRING || !pSource || !pArgs)
++			return s_pfnFormatMessage(dwFlags, pSource, dwId, dwLanguage, pBuffer, nSize, pArgs);
++
++		std::string sText = FormatInserts((const char*)pSource, *(const DWORD_PTR**)pArgs);
++		char *pOut = pBuffer;
++		if (dwFlags & FORMAT_MESSAGE_ALLOCATE_BUFFER)
++		{
++			pOut = (char*)LocalAlloc(LMEM_FIXED, max((DWORD)sText.size() + 1, nSize));
++			*(char**)pBuffer = pOut;
++			if (!pOut) return 0;
++		}
++		else if (sText.size() >= nSize)
++		{
++			SetLastError(ERROR_INSUFFICIENT_BUFFER);
++			return 0;
++		}
++		memcpy(pOut, sText.c_str(), sText.size() + 1);
++		return sText.size();
++	}
++}
++
+ DetourMgr::DetourMgr()
+ {
+ 	g_pDetourMgr = this;
+@@ -18,6 +85,7 @@ DetourMgr::DetourMgr()
  DetourMgr::~DetourMgr()
  {
  	Term();
@@ -1035,6 +1128,22 @@ index 614dbd4..ab692f2 100644
  }
  
  void DetourMgr::Init()
+@@ -32,6 +100,7 @@ void DetourMgr::Init()
+ 	// Attach some functions!
+ 	DetourAttach(&(PVOID&)m_pConsoleFunc, df_Console);
+ 	DetourAttach(&(PVOID&)m_pConsoleFuncSimple, df_ConsoleSimple);
++	DetourAttach(&(PVOID&)s_pfnFormatMessage, FormatMessageUtf8);
+ 
+ 	DetourTransactionCommit();
+ 
+@@ -43,6 +112,7 @@ void DetourMgr::Term()
+ 	DetourUpdateThread(GetCurrentThread());
+ 	DetourDetach(&(PVOID&)m_pConsoleFunc, df_Console);
+ 	DetourDetach(&(PVOID&)m_pConsoleFuncSimple, df_ConsoleSimple);
++	DetourDetach(&(PVOID&)s_pfnFormatMessage, FormatMessageUtf8);
+ 	DetourTransactionCommit();
+ }
+ 
 diff --git a/NOLF/ClientShellDLL/EditCtrl.cpp b/NOLF/ClientShellDLL/EditCtrl.cpp
 new file mode 100644
 index 0000000..cfec40d
@@ -1223,6 +1332,19 @@ index 0000000..93119bf
 +}
 +
 +#endif
+diff --git a/NOLF/ClientShellDLL/ExplosionFX.cpp b/NOLF/ClientShellDLL/ExplosionFX.cpp
+index a8a808e..6c88db8 100644
+--- a/NOLF/ClientShellDLL/ExplosionFX.cpp
++++ b/NOLF/ClientShellDLL/ExplosionFX.cpp
+@@ -82,7 +82,7 @@ LTBOOL CExplosionFX::CreateObject(ILTClient *pClientDE)
+ 
+ 		// Determine what container we're in...
+ 
+-		ContainerCode eCode;
++		ContainerCode eCode = CC_NO_CONTAINER;
+ 		HLOCALOBJ objList[1];
+         LTVector vTestPos = m_cs.vPos;
+         uint32 dwNum = g_pLTClient->GetPointContainers(&vTestPos, objList, 1);
 diff --git a/NOLF/ClientShellDLL/FolderControls.cpp b/NOLF/ClientShellDLL/FolderControls.cpp
 index 8a09484..7c02248 100644
 --- a/NOLF/ClientShellDLL/FolderControls.cpp
@@ -1242,10 +1364,33 @@ index 8a09484..7c02248 100644
  
  		}
 diff --git a/NOLF/ClientShellDLL/FolderCustomControls.cpp b/NOLF/ClientShellDLL/FolderCustomControls.cpp
-index c6bf49f..dcc823e 100644
+index c6bf49f..68bed03 100644
 --- a/NOLF/ClientShellDLL/FolderCustomControls.cpp
 +++ b/NOLF/ClientShellDLL/FolderCustomControls.cpp
-@@ -72,15 +72,6 @@ void CFolderCustomControls::Escape()
+@@ -6,7 +6,7 @@
+ #include "FolderMgr.h"
+ #include "FolderCommands.h"
+ #include "ClientRes.h"
+-#include "keyfixes.h"
++#include "InputNames.h"
+ #include "dinput.h"
+ #include "ConsoleMgr.h"
+ 
+@@ -41,9 +41,12 @@ namespace
+ 
+     LTBOOL   bEatMouseButtonUp = LTFALSE;
+ 
++	// Entries for the two directions of the wheel, which are one trigger for the engine
++	const char kWheelUp[] = "##z-axis+";
++	const char kWheelDown[] = "##z-axis-";
++
+ 	char szWheelUp[32] = "";
+ 	char szWheelDown[32] = "";
+-	char szDebugStr[512] = "";
+ }
+ 
+ 
+@@ -72,15 +75,6 @@ void CFolderCustomControls::Escape()
  		return;
  	}
  
@@ -1261,91 +1406,376 @@ index c6bf49f..dcc823e 100644
  	CBaseFolder::Escape();
  }
  LTBOOL   CFolderCustomControls::Init(int nFolderID)
-@@ -298,6 +289,8 @@ void CFolderCustomControls::UnBind(int commandIndex, uint32 deviceType)
- 		_ASSERT(0);
+@@ -171,30 +165,25 @@ void CFolderCustomControls::SetControlText(int nIndex)
+ 	}
+ 
+ 	char strControls[256] = "";
+-	int numControls = 0;
+ 
+-	if ( _mbstrlen(m_pEntries[nIndex].strControlName[0]) != 0 )
++	for (int dev = 0; dev < FOLDER_CONTROLS_NUM_DEVICES; dev++)
+ 	{
+-		SAFE_STRCPY(strControls,m_pEntries[nIndex].strControlName[0]);
+-		++numControls;
+-	}
++		const char *pszTrigger = m_pEntries[nIndex].strControlName[dev];
++		if (!pszTrigger[0]) continue;
+ 
+-	if ( _mbstrlen(m_pEntries[nIndex].strControlName[1]) != 0 )
+-	{
+-		if (numControls)
+-			strcat(strControls,", ");
+-		strcat(strControls,strDeviceNiceName[1]);
+-		strcat(strControls," ");
+-		strcat(strControls,m_pEntries[nIndex].strControlName[1]);
+-	}
++		char szLabel[128];
++		if (strcmp(pszTrigger, kWheelUp) == 0 || strcmp(pszTrigger, kWheelDown) == 0)
++			_snprintf(szLabel, sizeof(szLabel), "\xE6\xBB\x9A\xE8\xBD\xAE%s", strcmp(pszTrigger, kWheelUp) == 0 ? szWheelUp : szWheelDown);
++		else
++			InputNames::Label(devices[dev], pszTrigger, szLabel, sizeof(szLabel));
+ 
+-	if ( _mbstrlen(m_pEntries[nIndex].strControlName[2]) != 0 )
+-	{
+-		if (numControls)
+-			strcat(strControls,", ");
+-		strcat(strControls,strDeviceNiceName[2]);
+-		strcat(strControls," ");
+-		strcat(strControls,m_pEntries[nIndex].strControlName[2]);
++		if (strControls[0]) strcat(strControls, ", ");
++		if (dev > 0)
++		{
++			strcat(strControls, strDeviceNiceName[dev]);
++			strcat(strControls, " ");
++		}
++		strcat(strControls, szLabel);
+ 	}
+ 
+ 
+@@ -293,12 +282,12 @@ void CFolderCustomControls::UnBind(int commandIndex, uint32 deviceType)
+ 	}
+ 
+ 	char szDevice[2048];
+-    if (!g_pLTClient->GetDeviceName (deviceType, szDevice, sizeof(szDevice)) == LT_OK)
++	if (g_pLTClient->GetDeviceName(deviceType, szDevice, sizeof(szDevice)) != LT_OK)
+ 	{
+-		_ASSERT(0);
++		g_pLTClient->FreeDeviceBindings(pBindings);
  		return;
  	}
-+	const char *pszDevice = InputDeviceAlias(deviceType, szDevice);
-+	char szTrigger[128];
- 
+-
++	const char *pszDevice = InputNames::Device(deviceType, szDevice);
  
  	int dev = 0;
-@@ -343,10 +336,8 @@ void CFolderCustomControls::UnBind(int commandIndex, uint32 deviceType)
- 					char tempStr[256];
+ 	while (dev < FOLDER_CONTROLS_NUM_DEVICES && devices[dev] != deviceType)
+@@ -320,7 +309,7 @@ void CFolderCustomControls::UnBind(int commandIndex, uint32 deviceType)
+ 		GameAction* pAction = ptr->pActionHead;
+ 		while (pAction)
+ 		{
+-			uint32 contType = GetControlType(deviceType, ptr->strTriggerName);
++			uint32 contType = InputNames::Type(deviceType, ptr->strTriggerName);
+ 			if (deviceType == DEVICETYPE_MOUSE && contType == CONTROLTYPE_ZAXIS)
+ 			{
+ 				if (pAction->nRangeHigh > 0)
+@@ -338,27 +327,12 @@ void CFolderCustomControls::UnBind(int commandIndex, uint32 deviceType)
+ 			if (pAction->nActionCode == m_pEntries[commandIndex].nAction)
+ 			{
+                 
+-				if (contType == CONTROLTYPE_KEY)
++				if (contType == CONTROLTYPE_KEY || contType == CONTROLTYPE_BUTTON)
+ 				{
+-					char tempStr[256];
++					char tempStr[512];
  
  					// Set the binding
 -					if (g_pInterfaceResMgr->IsEnglish() && ptr->strTriggerName[0] == ';')
 -						sprintf(tempStr, "rangebind \"%s\" \"##39\" 0 0 \"\"", szDevice);
 -					else
 -						sprintf(tempStr, "rangebind \"%s\" \"%s\" 0 0 \"\"", szDevice, ptr->strTriggerName);
-+					GetTriggerAlias(deviceType, ptr->strTriggerName, szTrigger, sizeof(szTrigger));
-+					sprintf(tempStr, "rangebind \"%s\" \"%s\" 0 0 \"\"", pszDevice, szTrigger);
-                     g_pLTClient->CPrint(tempStr);
-                     g_pLTClient->RunConsoleString(tempStr);
-                     m_bControlChanged = LTTRUE;
-@@ -358,7 +349,8 @@ void CFolderCustomControls::UnBind(int commandIndex, uint32 deviceType)
- 					char tempStr[256];
- 
- 					// Set the binding
+-                    g_pLTClient->CPrint(tempStr);
+-                    g_pLTClient->RunConsoleString(tempStr);
+-                    m_bControlChanged = LTTRUE;
+-
+-                    bFound = LTTRUE;
+-				}
+-				else if (contType == CONTROLTYPE_BUTTON)
+-				{
+-					char tempStr[256];
+-
+-					// Set the binding
 -					sprintf(tempStr, "rangebind \"%s\" \"%s\" 0 0 \"\"", szDevice, ptr->strTriggerName);
-+					GetTriggerAlias(deviceType, ptr->strTriggerName, szTrigger, sizeof(szTrigger));
-+					sprintf(tempStr, "rangebind \"%s\" \"%s\" 0 0 \"\"", pszDevice, szTrigger);
++					sprintf(tempStr, "rangebind \"%s\" \"%s\" 0 0 \"\"", pszDevice, ptr->strTriggerName);
                      g_pLTClient->CPrint(tempStr);
                      g_pLTClient->RunConsoleString(tempStr);
                      m_bControlChanged = LTTRUE;
-@@ -413,6 +405,8 @@ void CFolderCustomControls::Bind(int commandIndex, char *lpszControlName, uint32
- 		_ASSERT(0);
- 		return;
- 	}
-+	const char *pszDevice = InputDeviceAlias(deviceType, szDevice);
-+	char szTrigger[128];
+@@ -370,6 +344,10 @@ void CFolderCustomControls::UnBind(int commandIndex, uint32 deviceType)
+ 					bRebindWheel = LTTRUE;
+ 					if (pAction == pUpAction) pUpAction = LTNULL;
+ 					if (pAction == pDownAction) pDownAction = LTNULL;
++
++					// The other direction may follow
++					pAction = pAction->pNext;
++					continue;
+ 				}
+ 				break;
+ 			}
+@@ -402,48 +380,27 @@ void CFolderCustomControls::UnBind(int commandIndex, uint32 deviceType)
+ 
+ }
+ 
+-// Binds a key to a action
+-void CFolderCustomControls::Bind(int commandIndex, char *lpszControlName, uint32 deviceType, uint8 diCode)
++// Binds a key to a action, or removes the binding if there is no key
++void CFolderCustomControls::Bind(int commandIndex, const char *pszTrigger, uint32 deviceType)
+ {
+-	_ASSERT(lpszControlName);
+-
+ 	char szDevice[2048];
+-    if (!g_pLTClient->GetDeviceName (deviceType, szDevice, sizeof(szDevice)) == LT_OK)
+-	{
+-		_ASSERT(0);
+-		return;
+-	}
++	if (g_pLTClient->GetDeviceName(deviceType, szDevice, sizeof(szDevice)) != LT_OK) return;
  
  	UnBind(commandIndex,deviceType);
  
-@@ -431,12 +425,16 @@ void CFolderCustomControls::Bind(int commandIndex, char *lpszControlName, uint32
- 		char tempStr[256];
+-	int dev = 0;
+-	while (dev < FOLDER_CONTROLS_NUM_DEVICES && devices[dev] != deviceType)
+-		++dev;
+-
+-
+-	// Set the binding
+-    uint32 contType = GetControlType(deviceType, lpszControlName);
+-	if (contType == CONTROLTYPE_BUTTON || contType == CONTROLTYPE_KEY || !strlen(lpszControlName))
++	if (pszTrigger[0])
+ 	{
+-		if (dev < FOLDER_CONTROLS_NUM_DEVICES)
+-			SAFE_STRCPY (m_pEntries[commandIndex].strControlName[dev], lpszControlName);
+-
+-		char tempStr[256];
++		for (int dev = 0; dev < FOLDER_CONTROLS_NUM_DEVICES; dev++)
++			if (devices[dev] == deviceType) SAFE_STRCPY (m_pEntries[commandIndex].strControlName[dev], pszTrigger);
  
- 		if (diCode)
+-		if (diCode)
 -			sprintf(tempStr, "rangebind \"%s\" \"##%d\" 0 0 \"%s\"", szDevice, diCode, CommandName(m_pEntries[commandIndex].nAction));
-+			sprintf(tempStr, "rangebind \"%s\" \"##%d\" 0 0 \"%s\"", pszDevice, diCode, CommandName(m_pEntries[commandIndex].nAction));
- 		else
+-		else
 -			sprintf(tempStr, "rangebind \"%s\" \"%s\" 0 0 \"%s\"", szDevice, lpszControlName, CommandName(m_pEntries[commandIndex].nAction));
-+		{
-+			GetTriggerAlias(deviceType, lpszControlName, szTrigger, sizeof(szTrigger));
-+			sprintf(tempStr, "rangebind \"%s\" \"%s\" 0 0 \"%s\"", pszDevice, szTrigger, CommandName(m_pEntries[commandIndex].nAction));
-+		}
++		char tempStr[512];
++		sprintf(tempStr, "rangebind \"%s\" \"%s\" 0 0 \"%s\"", InputNames::Device(deviceType, szDevice), pszTrigger, CommandName(m_pEntries[commandIndex].nAction));
  		g_pLTClient->CPrint(tempStr);
- 		SAFE_STRCPY(szDebugStr,tempStr);
+-		SAFE_STRCPY(szDebugStr,tempStr);
  		g_pLTClient->RunConsoleString(tempStr);
-+		m_bControlChanged = LTTRUE;
- 	
- 		SetControlText(commandIndex);
+-	
+-		SetControlText(commandIndex);
+-
+ 	}
++	m_bControlChanged = LTTRUE;
  
-@@ -667,6 +665,12 @@ LTBOOL CFolderCustomControls::KeyRemappable (DeviceInput* pInput)
+-
+-
++	SetControlText(commandIndex);
+ }
+ 
+ // Handle a keypress
+@@ -591,58 +548,22 @@ LTBOOL CFolderCustomControls::SetCurrentSelection (DeviceInput* pInput)
+ 		pInput->m_ControlType != CONTROLTYPE_KEY)
+         return LTFALSE;
+ 
+-	char sNewKey[256];
+-	SAFE_STRCPY(sNewKey,pInput->m_ControlName);
+-	if (pInput->m_DeviceType == DEVICETYPE_KEYBOARD && (_mbstrlen(pInput->m_ControlName) == 1))
+-	{
+-		ConvertKeyToCurrentKeyboard(sNewKey, pInput->m_ControlName, 256);
+-	}
+-
+ 	// see if this key is bound to something not in the keyboard configuration folder...
+ 	if (KeyRemappable(pInput))
+ 	{
+-
+-
+-		if (pInput->m_DeviceType == DEVICETYPE_KEYBOARD)
+-		{
+-			uint8 diCode = (uint8)pInput->m_ControlName[63];
+-			g_pLTClient->CPrint("diCode:%d",diCode);
+-			sprintf(szDebugStr,"diCode:%d",diCode);
+-
+-			if (_mbstrlen(pInput->m_ControlName) != 1)
+-			{
+-				Bind(nIndex, pInput->m_ControlName, pInput->m_DeviceType, diCode);
+-			}
+-			else
+-			{
+-				Bind(nIndex, sNewKey, pInput->m_DeviceType, diCode);
+-			}
+-		}
+-		else
+-		{
+-			Bind(nIndex, pInput->m_ControlName, pInput->m_DeviceType);
+-		}
+-
+-
+ 		// see if this control is being used for any other commands...if so, disable that command.
+-
+-		int dev = 0;
+-		while (dev < FOLDER_CONTROLS_NUM_DEVICES && devices[dev] != pInput->m_DeviceType)
+-			++dev;
+-
+-		if (dev < FOLDER_CONTROLS_NUM_DEVICES)
++		for (int dev = 0; dev < FOLDER_CONTROLS_NUM_DEVICES; dev++)
+ 		{
++			if (devices[dev] != pInput->m_DeviceType) continue;
+ 			for (int i = 0; i < m_nEntries; i++)
+ 			{
+-				if (i == nIndex) continue;
+-				if (stricmp (m_pEntries[i].strControlName[dev], sNewKey) == 0)
+-				{
+-					Bind(i,"", pInput->m_DeviceType);
+-				}
++				if (i != nIndex && stricmp(m_pEntries[i].strControlName[dev], pInput->m_ControlName) == 0)
++					Bind(i, "", pInput->m_DeviceType);
+ 			}
+ 		}
+ 
+-	};
++		Bind(nIndex, pInput->m_ControlName, pInput->m_DeviceType);
++	}
+ 	SetControlText(nIndex);
+ 	CLTGUIColumnTextCtrl *pCtrl=GetControlFromEntryIndex(nIndex);
+     HSTRING hEmpty=g_pLTClient->CreateString("");
+@@ -657,8 +578,10 @@ LTBOOL CFolderCustomControls::KeyRemappable (DeviceInput* pInput)
+     if (!g_pLTClient) return LTFALSE;
+ 
+ 
+-//*********************************************************************************
+-	uint8 nDIK = (uint8)pInput->m_ControlName[63];
++	if (pInput->m_DeviceType != DEVICETYPE_KEYBOARD)
++		return LTTRUE;
++
++	int nDIK = InputNames::ScanCode(pInput->m_ControlName);
+ 	if (nDIK == DIK_ESCAPE)
+         return LTFALSE;
+ 	if (nDIK == DIK_PAUSE)
+@@ -667,12 +590,6 @@ LTBOOL CFolderCustomControls::KeyRemappable (DeviceInput* pInput)
          return LTFALSE;
  	if (nDIK >= DIK_F11 && nDIK <= DIK_F15)
          return LTFALSE;
-+	// Keys with a localized name (media keys and the like) could not be unbound again
-+	if (pInput->m_DeviceType == DEVICETYPE_KEYBOARD)
-+	{
-+		for (const char *pc = pInput->m_ControlName; *pc; pc++)
-+			if (*pc & 0x80) return LTFALSE;
-+	}
- 	char sNewKey[256];
- 	ConvertKeyToCurrentKeyboard(sNewKey, pInput->m_ControlName, 256);
- 	if (sNewKey[0] == ';')
-@@ -837,6 +841,10 @@ void CFolderCustomControls::OnFocus(LTBOOL bFocus)
+-	char sNewKey[256];
+-	ConvertKeyToCurrentKeyboard(sNewKey, pInput->m_ControlName, 256);
+-	if (sNewKey[0] == ';')
+-		return LTFALSE;
+-//*********************************************************************************
+-
+ 
+     DeviceBinding* pBindings = g_pLTClient->GetDeviceBindings (DEVICETYPE_KEYBOARD);
+     if (!pBindings) return LTTRUE;
+@@ -837,31 +754,15 @@ void CFolderCustomControls::OnFocus(LTBOOL bFocus)
  	{
  		g_pConsoleMgr->SetConsoleLock(false);
  		RemoveFree();
-+
+-	}
+-	CBaseFolder::OnFocus(bFocus);
+-}
+-
+ 
+-uint32 CFolderCustomControls::GetControlType(uint32 deviceType, char *controlName)
+-{
+-    DeviceObject* pObj = g_pLTClient->GetDeviceObjects(deviceType);
+-    uint32 type = CONTROLTYPE_UNKNOWN;
+-	bool bFound = false;
+-	while (pObj != NULL && !bFound)
+-	{
+-		if (pObj->m_ObjectName != NULL)
+-		{
+-			bFound = (strcmp (controlName, pObj->m_ObjectName) == 0);
+-			if (bFound)
+-				type = pObj->m_ObjectType;
+-		}
+-		pObj = pObj->m_pNext;
 +		// However the page is left, keep the new bindings
 +		if (m_bControlChanged) g_pLTClient->WriteConfigFile("autoexec.cfg");
 +		m_bControlChanged = LTFALSE;
  	}
- 	CBaseFolder::OnFocus(bFocus);
+-	return type;
++	CBaseFolder::OnFocus(bFocus);
  }
-@@ -1083,9 +1091,6 @@ LTBOOL CFolderCustomControls::CheckMouseWheel (DeviceInput* pInput)
+ 
+ 
+-
+ // fill the list of controls with binding data
+ void CFolderCustomControls::FillControlList()
+ {
+@@ -894,29 +795,17 @@ void CFolderCustomControls::FillControlList()
+ 				{
+ 					if (pAction->nActionCode == m_pEntries[i].nAction)
+ 					{
+-                        uint32 contType = GetControlType(devType, ptr->strTriggerName);
+-						if (contType == CONTROLTYPE_KEY)
+-						{
+-							char sNewKey[256];
+-							ConvertKeyToCurrentKeyboard(sNewKey, ptr->strTriggerName, 256);
+-
+-							SAFE_STRCPY (m_pEntries[i].strControlName[dev], sNewKey);
+-
+-                            bFound = LTTRUE;
+-						}
+-						else if (contType == CONTROLTYPE_BUTTON)
++                        uint32 contType = InputNames::Type(devType, ptr->strTriggerName);
++						if (contType == CONTROLTYPE_KEY || contType == CONTROLTYPE_BUTTON)
+ 						{
+-
+ 							SAFE_STRCPY (m_pEntries[i].strControlName[dev], ptr->strTriggerName);
+ 
+                             bFound = LTTRUE;
+ 						}
+ 						else if (devType == DEVICETYPE_MOUSE && contType == CONTROLTYPE_ZAXIS)
+ 						{
+-							if (pAction->nRangeHigh > 0)
+-								sprintf(m_pEntries[i].strControlName[dev],"%s %s",ptr->strTriggerName,szWheelUp);
+-							else if (pAction->nRangeHigh < 0)
+-								sprintf(m_pEntries[i].strControlName[dev],"%s %s",ptr->strTriggerName,szWheelDown);
++							const char *pszWheel = pAction->nRangeHigh > 0 ? kWheelUp : pAction->nRangeHigh < 0 ? kWheelDown : "";
++							SAFE_STRCPY (m_pEntries[i].strControlName[dev], pszWheel);
+ 						}
+ 						break;
+ 					}
+@@ -1029,30 +918,24 @@ LTBOOL CFolderCustomControls::CheckMouseWheel (DeviceInput* pInput)
+ 	UnBind(nIndex,pInput->m_DeviceType);
+ 
+ 	// see if this control is being used for any other commands...if so, disable that command.
+-	char tempStr[512];
+-	if (bWheelUp)
+-		sprintf(tempStr,"%s %s",pInput->m_ControlName,szWheelUp);
+-	else
+-		sprintf(tempStr,"%s %s",pInput->m_ControlName,szWheelDown);
+-
++	const char *pszWheel = bWheelUp ? kWheelUp : kWheelDown;
+ 	for (int i = 0; i < m_nEntries; i++)
+ 	{
+ 		if (i == nIndex) continue;
+-		if (stricmp (m_pEntries[i].strControlName[dev], tempStr) == 0)
++		if (stricmp (m_pEntries[i].strControlName[dev], pszWheel) == 0)
+ 		{
+ 			Bind(i,"", pInput->m_DeviceType);
+ 		}
+ 	}
+ 
+-	Bind(nIndex,tempStr, pInput->m_DeviceType);
+-	SAFE_STRCPY (m_pEntries[nIndex].strControlName[dev], tempStr);
++	SAFE_STRCPY (m_pEntries[nIndex].strControlName[dev], pszWheel);
+ 	int nUpAction = -1;
+ 	int nDownAction = -1;
+-	if (pUpAction)
++	if (pUpAction && pUpAction->nActionCode != m_pEntries[nIndex].nAction)
+ 	{
+ 		nUpAction = pUpAction->nActionCode;
+ 	}
+-	if (pDownAction)
++	if (pDownAction && pDownAction->nActionCode != m_pEntries[nIndex].nAction)
+ 	{
+ 		nDownAction = pDownAction->nActionCode;
+ 	}
+@@ -1083,9 +966,6 @@ LTBOOL CFolderCustomControls::CheckMouseWheel (DeviceInput* pInput)
  
  void CFolderCustomControls::RebindWheel(int nUpAction,int nDownAction)
  {
@@ -1355,7 +1785,7 @@ index c6bf49f..dcc823e 100644
  	// Set the binding
  	//rangebind "##mouse" "##z-axis" 0.100000 255.000000 "Forward" -255.000000 -0.100000 "Backward" 
  	char tempStr[512] = "";
-@@ -1100,9 +1105,10 @@ void CFolderCustomControls::RebindWheel(int nUpAction,int nDownAction)
+@@ -1100,9 +980,10 @@ void CFolderCustomControls::RebindWheel(int nUpAction,int nDownAction)
  		sprintf(downStr,"-0.100000 -255.0 \"%s\"",CommandName(nDownAction));
  	}
  
@@ -1367,6 +1797,22 @@ index c6bf49f..dcc823e 100644
  }
  
  
+diff --git a/NOLF/ClientShellDLL/FolderCustomControls.h b/NOLF/ClientShellDLL/FolderCustomControls.h
+index 28d0e54..8a11a57 100644
+--- a/NOLF/ClientShellDLL/FolderCustomControls.h
++++ b/NOLF/ClientShellDLL/FolderCustomControls.h
+@@ -63,10 +63,9 @@ protected:
+ 	void	InitColumns(int nFilter,int nFirstEntry,int nEntries);
+     LTBOOL  HandleKeyDown(int key, int rep);
+     LTBOOL  KeyRemappable (DeviceInput* pInput);
+-    uint32  GetControlType(uint32 deviceType, char *controlName);
+     LTBOOL  SetCurrentSelection (DeviceInput* pInput);
+     LTBOOL  CheckMouseWheel (DeviceInput* pInput);
+-    void    Bind(int commandIndex, char *lpszControlName, uint32 deviceType, uint8 diCode = 0);
++    void    Bind(int commandIndex, const char *pszTrigger, uint32 deviceType);
+     void    UnBind(int commandIndex, uint32 deviceType);
+ 	CLTGUIColumnTextCtrl *GetControlFromEntryIndex(int nIndex);
+ 	void	RebindWheel(int nUpAction,int nDownAction);
 diff --git a/NOLF/ClientShellDLL/FolderDisplay.cpp b/NOLF/ClientShellDLL/FolderDisplay.cpp
 index 79c401b..ce0007f 100644
 --- a/NOLF/ClientShellDLL/FolderDisplay.cpp
@@ -1395,6 +1841,71 @@ index 14a41d6..bc90166 100644
  		m_nUIScale = m_fUIScale * 100;
  
  		m_bUseGOTYMenu = g_vtUseGOTYMenu.GetFloat();
+diff --git a/NOLF/ClientShellDLL/FolderJukebox.cpp b/NOLF/ClientShellDLL/FolderJukebox.cpp
+index 48fc05b..b330283 100644
+--- a/NOLF/ClientShellDLL/FolderJukebox.cpp
++++ b/NOLF/ClientShellDLL/FolderJukebox.cpp
+@@ -174,7 +174,8 @@ LTBOOL CFolderJukebox::Build()
+ 
+ 	AddTextItem(IDS_JUKEBOX_THEME, 0, 0, 0, GetLargeFont());
+ 
+-	int nThemeCount = g_pJukeboxButeMgr->GetNumThemes();
++	// Without its attribute file the page stays empty
++	int nThemeCount = g_pJukeboxButeMgr ? g_pJukeboxButeMgr->GetNumThemes() : 0;
+ 
+ 	for (int i = 0; i < nThemeCount; i++)
+ 	{
+@@ -187,6 +188,7 @@ LTBOOL CFolderJukebox::Build()
+ 		{
+ 			// We'll need this info later..
+ 			m_ThemeIDsToSkip.push_back(i);
++			m_Songs.push_back(std::map<std::string, int>());
+ 			continue;
+ 		}
+ 
+@@ -199,7 +201,7 @@ LTBOOL CFolderJukebox::Build()
+ 		m_Songs.push_back(SongMap);
+ 	}
+ 
+-	int nSongCount = g_pJukeboxButeMgr->GetNumSongs();
++	int nSongCount = g_pJukeboxButeMgr ? g_pJukeboxButeMgr->GetNumSongs() : 0;
+ 
+ 	for (int i = 0; i < nSongCount; i++)
+ 	{
+@@ -209,7 +211,7 @@ LTBOOL CFolderJukebox::Build()
+ 
+ 		// If the ID is in the "to skip" list, then skip this song!
+ 		// This is needed if the player doesn't have the required files installed.
+-		if (std::find(m_ThemeIDsToSkip.begin(), m_ThemeIDsToSkip.end(), nThemeID) != m_ThemeIDsToSkip.end())
++		if (std::find(m_ThemeIDsToSkip.begin(), m_ThemeIDsToSkip.end(), nThemeID) != m_ThemeIDsToSkip.end() || nThemeID < 0 || nThemeID >= (int)m_Songs.size())
+ 		{
+ 			continue;
+ 		}
+@@ -258,12 +260,14 @@ uint32 CFolderJukebox::OnCommand(uint32 dwCommand, uint32 dwParam1, uint32 dwPar
+ 		UpdateData(LTTRUE);
+ 
+ 		CStaticTextCtrl* pCtrl = (CStaticTextCtrl*)m_SongListCtrl->GetSelectedControl();
++		if (!pCtrl || !m_CurrentSongList) return 0;
+ 		std::string key = g_pLTClient->GetStringData(pCtrl->GetString());
+ 
+ 		m_sCurrentSong = key;
+ 
+-		int intensity = (*m_CurrentSongList).at(key);
+-		g_pGameClientShell->GetMusic()->Play(intensity);
++		auto song = m_CurrentSongList->find(key);
++		if (song == m_CurrentSongList->end()) return 0;
++		g_pGameClientShell->GetMusic()->Play(song->second);
+ 
+ 		UpdateHelpText();
+ 
+@@ -280,6 +284,7 @@ void CFolderJukebox::OnFocus(LTBOOL bFocus)
+ 		UpdateData(LTFALSE);
+ 
+ 		m_sCurrentSong = "";
++		m_CurrentSongList = nullptr;
+ 
+ 		// Store the current music state, so we can restore when they leave!
+ 		m_PreviousMusicState = *g_pGameClientShell->GetMusic()->GetMusicState();
 diff --git a/NOLF/ClientShellDLL/FolderLoad.cpp b/NOLF/ClientShellDLL/FolderLoad.cpp
 index e15a07c..a781407 100644
 --- a/NOLF/ClientShellDLL/FolderLoad.cpp
@@ -1500,6 +2011,19 @@ index 3ab5f20..2dfa9c8 100644
  	int		m_nInputRate;
  	int		m_nSensitivity;
  	int	  	m_nVehicleTurn;
+diff --git a/NOLF/ClientShellDLL/FolderMultiSummary.cpp b/NOLF/ClientShellDLL/FolderMultiSummary.cpp
+index 1d726e9..b6de287 100644
+--- a/NOLF/ClientShellDLL/FolderMultiSummary.cpp
++++ b/NOLF/ClientShellDLL/FolderMultiSummary.cpp
+@@ -236,7 +236,7 @@ void CFolderMultiSummary::OnFocus(LTBOOL bFocus)
+ 
+ 					ptr = ptr->pNext;
+ 				}
+-				pLastCtrl = pCtrls[nNumCtrls-1] ;
++				pLastCtrl = (nNumCtrls > 0) ? pCtrls[nNumCtrls-1] : LTNULL;
+ 				g_pLTClient->FreeString(hEmpty);
+ 	
+ 			}
 diff --git a/NOLF/ClientShellDLL/FolderSave.cpp b/NOLF/ClientShellDLL/FolderSave.cpp
 index f50a5ae..65395ed 100644
 --- a/NOLF/ClientShellDLL/FolderSave.cpp
@@ -1552,23 +2076,62 @@ index ec3b405..e4308f9 100644
  
  };
 diff --git a/NOLF/ClientShellDLL/FolderWeaponControls.cpp b/NOLF/ClientShellDLL/FolderWeaponControls.cpp
-index 9e1dd42..eea70ad 100644
+index 9e1dd42..49a0c8c 100644
 --- a/NOLF/ClientShellDLL/FolderWeaponControls.cpp
 +++ b/NOLF/ClientShellDLL/FolderWeaponControls.cpp
-@@ -145,9 +145,9 @@ void CFolderWeaponControls::WriteBindings()
+@@ -2,6 +2,7 @@
+ //
+ //////////////////////////////////////////////////////////////////////
+ #include "stdafx.h"
++#include "InputNames.h"
+ #include "FolderWeaponControls.h"
+ #include "FolderMgr.h"
+ #include "FolderCommands.h"
+@@ -28,6 +29,7 @@ namespace
+ 		"9",
+ 		"0"
+ 	};
++	const int kFirstNumberKey = 2;		// scan code of 1, the others follow
+ 	int kFirstCommand = COMMAND_ID_WEAPON_BASE;
+ 	int kLastCommand = COMMAND_ID_WEAPON_MAX;
+ 
+@@ -102,7 +104,7 @@ void CFolderWeaponControls::ReadBindings()
+ 		DeviceBinding* ptr = pBindings;
+ 		while (!bFound && ptr)
+ 		{
+-			if (stricmp(ptr->strTriggerName,szTriggers[i])==0)
++			if (InputNames::ScanCode(ptr->strTriggerName) == kFirstNumberKey + i)
+ 			{
+ 				GameAction* pAction = ptr->pActionHead;
+ 				if (pAction && pAction->nActionCode >= kFirstCommand && pAction->nActionCode <= kLastCommand)
+@@ -128,12 +130,6 @@ void CFolderWeaponControls::WriteBindings()
+ {
+     if (!g_pLTClient) return;
+ 
+-    DeviceBinding* pBindings = g_pLTClient->GetDeviceBindings (DEVICETYPE_KEYBOARD);
+-	if (!pBindings)
+-	{
+-		return;
+-	}
+-	DeviceBinding* ptr = pBindings;
+ 	char action[32];
+ 	char str[128];
+ 	for (int i = 0; i < 10; i++)
+@@ -144,11 +140,7 @@ void CFolderWeaponControls::WriteBindings()
+ 		if (nWpnNum == 10) nWpnNum = 0;
  
  		sprintf(action,"Weapon_%d",nWpnNum);
- 		if (i < 9)
+-		if (i < 9)
 -			sprintf(str, "rangebind \"%s\" \"%s\" 0 0 \"%s\"", ptr->strDeviceName, szTriggers[i], action);
-+			sprintf(str, "rangebind \"%s\" \"%s\" 0 0 \"%s\"", InputDeviceAlias(DEVICETYPE_KEYBOARD, ptr->strDeviceName), szTriggers[i], action);
- 		else
+-		else
 -			sprintf(str, "rangebind \"%s\" \"##11\" 0 0 \"%s\"", ptr->strDeviceName, action);
-+			sprintf(str, "rangebind \"%s\" \"##11\" 0 0 \"%s\"", InputDeviceAlias(DEVICETYPE_KEYBOARD, ptr->strDeviceName), action);
- 			
+-			
++		sprintf(str, "rangebind \"##keyboard\" \"##%d\" 0 0 \"%s\"", kFirstNumberKey + i, action);
          g_pLTClient->RunConsoleString(str);
  	}
+ }
 diff --git a/NOLF/ClientShellDLL/GameClientShell.cpp b/NOLF/ClientShellDLL/GameClientShell.cpp
-index af86183..a861ebd 100644
+index af86183..3f79365 100644
 --- a/NOLF/ClientShellDLL/GameClientShell.cpp
 +++ b/NOLF/ClientShellDLL/GameClientShell.cpp
 @@ -12,6 +12,7 @@
@@ -1579,15 +2142,18 @@ index af86183..a861ebd 100644
  #include "MsgIds.h"
  #include "CommandIds.h"
  #include "WeaponModel.h"
-@@ -57,6 +58,7 @@
+@@ -57,6 +58,10 @@
  #include <SDL.h>
  #include "ConsoleMgr.h"
  #include "DetourMgr.h"
++#include "InputNames.h"
++#include <dwmapi.h>
++#pragma comment(lib, "dwmapi.lib")
 +#include "EditCtrl.h"
  
  extern ConsoleMgr* g_pConsoleMgr;
  
-@@ -260,6 +262,9 @@ IClientShell* CreateClientShell(ILTClient *pClientDE)
+@@ -260,6 +265,9 @@ IClientShell* CreateClientShell(ILTClient *pClientDE)
      g_pLTClient  = pClientDE;
      _ASSERT(g_pLTClient);
  
@@ -1597,7 +2163,7 @@ index af86183..a861ebd 100644
  	// Register our proxy functions, these will allow us to populate a list of console commands
  	g_pRegisterConsoleProgram = g_pLTClient->RegisterConsoleProgram;
  	g_pLTClient->RegisterConsoleProgram = proxyRegisterConsoleProgram;
-@@ -292,6 +297,8 @@ void DeleteClientShell(IClientShell *pInputShell)
+@@ -292,6 +300,8 @@ void DeleteClientShell(IClientShell *pInputShell)
  		debug_delete(((CGameClientShell*)pInputShell));
  	}
  
@@ -1606,12 +2172,21 @@ index af86183..a861ebd 100644
  	// Unhook the AssertMgr and let the CRT handle asserts once again
  
  	CAssertMgr::Disable();
-@@ -1007,14 +1014,12 @@ void CGameClientShell::ClearBindings()
+@@ -692,8 +702,6 @@ CGameClientShell::CGameClientShell()
+ 		m_bLockFramerate = LTFALSE;
+ 	}
+ 
+-	m_lFrametime = (m_lTimerFrequency.QuadPart / 60);
+-
+ 	m_nTimeoutBugRetriesLeft = MAX_TIMEOUT_RETRIES;
+ 	m_sRetryAddress = "";
+ }
+@@ -1007,14 +1015,11 @@ void CGameClientShell::ClearBindings()
  			continue;
  		}
  
 -		char str[128];
-+		char str[256], strTrigger[128];
++		char str[512];
  		DeviceBinding* ptr = pBindings;
  		while (ptr)
  		{
@@ -1619,12 +2194,20 @@ index af86183..a861ebd 100644
 -				sprintf(str, "rangebind \"%s\" \"##39\" 0 0 \"\"", ptr->strDeviceName);
 -			else
 -				sprintf(str, "rangebind \"%s\" \"%s\" 0 0 \"\"", ptr->strDeviceName, ptr->strTriggerName);
-+			GetTriggerAlias(devices[i], ptr->strTriggerName, strTrigger, sizeof(strTrigger));
-+			sprintf(str, "rangebind \"%s\" \"%s\" 0 0 \"\"", InputDeviceAlias(devices[i], ptr->strDeviceName), strTrigger);
++			sprintf(str, "rangebind \"%s\" \"%s\" 0 0 \"\"", InputNames::Device(devices[i], ptr->strDeviceName), ptr->strTriggerName);
  			g_pLTClient->RunConsoleString(str);
  
  			ptr = ptr->pNext;
-@@ -1149,11 +1154,15 @@ uint32 CGameClientShell::OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid)
+@@ -1040,6 +1045,8 @@ uint32 CGameClientShell::OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid)
+ 
+ 	*pAppGuid = NOLFGUID;
+ 
++	InputNames::Init();
++
+     char strTimeDiff[64];
+ 	float fStartTime = CWinUtil::GetTime();
+ 
+@@ -1149,11 +1156,15 @@ uint32 CGameClientShell::OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid)
  	// Init new console vars
  	g_vtLockFPS.Init(g_pLTClient, "FramerateLock", NULL, 1.0f);
  	g_vtShowFPS.Init(g_pLTClient, "ShowFramerate", NULL, 0.0f);
@@ -1642,7 +2225,7 @@ index af86183..a861ebd 100644
  	g_vtUseGOTYMenu.Init(g_pLTClient, "UseGotyMenu", NULL, 1.0f);
  	g_vtNoRawInput.Init(g_pLTClient, "NoRawInput", NULL, 0.0f);
  	g_vtConsoleBackdrop.Init(g_pLTClient, "ConsoleBackdrop", NULL, 0.0f);
-@@ -1518,12 +1527,7 @@ uint32 CGameClientShell::OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid)
+@@ -1518,12 +1529,7 @@ uint32 CGameClientShell::OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid)
  			WriteConsoleFloat("BulletHoles", 100.0f);
  
  			// Reset controls
@@ -1656,7 +2239,7 @@ index af86183..a861ebd 100644
  
  			SDL_Log("One time upgrade to 1.006! Controls reset.");
  		}
-@@ -1531,6 +1535,18 @@ uint32 CGameClientShell::OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid)
+@@ -1531,6 +1537,18 @@ uint32 CGameClientShell::OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid)
  
  	WriteConsoleFloat("ModPatchNum", g_pVersionMgr->GetLatestPatchVersion());
  
@@ -1675,17 +2258,18 @@ index af86183..a861ebd 100644
  	// Save any changes from the upgrade!
  	g_pLTClient->WriteConfigFile("autoexec.cfg");
  
-@@ -1567,6 +1583,9 @@ void CGameClientShell::OnEngineTerm()
+@@ -1567,6 +1585,10 @@ void CGameClientShell::OnEngineTerm()
  
  	m_Music.Term();
  	m_LightScaleMgr.Term();
 +
 +	// The engine keeps printing after this DLL is gone, so its functions have to be restored
 +	delete g_pDetourMgr;
++	InputNames::Term();
  }
  
  // ----------------------------------------------------------------------- //
-@@ -1935,6 +1954,8 @@ void CGameClientShell::Update()
+@@ -1935,6 +1957,8 @@ void CGameClientShell::Update()
  	// Update the interface (don't do anything if the interface mgr
  	// handles the update...)
  
@@ -1694,7 +2278,75 @@ index af86183..a861ebd 100644
  	if (m_InterfaceMgr.Update())
  	{
  		// Actually this is always on top
-@@ -8741,6 +8762,9 @@ LRESULT CALLBACK HookedWindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
+@@ -2086,6 +2110,24 @@ void CGameClientShell::UpdatePlaying()
+ }
+ 
+ 
++// Refresh rate of the desktop, which the borderless window is composed at
++static double GetRefreshRate()
++{
++	static double s_fRate = 60.0;
++	static DWORD s_dwNextCheck = 0;
++	DWORD dwNow = GetTickCount();
++	if ((int)(dwNow - s_dwNextCheck) >= 0)
++	{
++		s_dwNextCheck = dwNow + 2000;
++		DWM_TIMING_INFO info;
++		info.cbSize = sizeof(info);
++		if (SUCCEEDED(DwmGetCompositionTimingInfo(NULL, &info)) && info.rateRefresh.uiDenominator)
++			s_fRate = (double)info.rateRefresh.uiNumerator / info.rateRefresh.uiDenominator;
++		if (s_fRate < 50.0 || s_fRate > 500.0) s_fRate = 60.0;
++	}
++	return s_fRate;
++}
++
+ // ----------------------------------------------------------------------- //
+ //
+ //	ROUTINE:	CGameClientShell::PostUpdate()
+@@ -2120,18 +2162,24 @@ void CGameClientShell::PostUpdate()
+ 	if ( (m_bLockFramerate && g_vtLockFPS.GetFloat()) || IsMultiplayerGame())
+ 	{
+ 		// Limit our framerate so the game actually runs properly.
++		// Every frame has to stay on the screen for the same number of refreshes, 60 frames per
++		// second on a 144 Hz monitor stutter.
++		double fRate = GetRefreshRate();
++		GameState eState = m_InterfaceMgr.GetGameState();
++		if (IsMultiplayerGame())
++			fRate = 60.0;
++		else if (eState != GS_FOLDER && eState != GS_MENU && eState != GS_SPLASHSCREEN)
++			fRate /= Max(1, (int)(fRate / 59.0));		// the game itself is only stable near 60
++
++		LONGLONG lFrametime = (LONGLONG)(m_lTimerFrequency.QuadPart / fRate);
+ 		LARGE_INTEGER NewTime;
+-		
+-		while (1) {
+-			//Sleep(0);
+ 
++		m_lNextUpdate += lFrametime;
++		QueryPerformanceCounter(&NewTime);
++		if (NewTime.QuadPart - m_lNextUpdate > lFrametime || m_lNextUpdate - NewTime.QuadPart > lFrametime)
++			m_lNextUpdate = NewTime.QuadPart;
++		while (NewTime.QuadPart < m_lNextUpdate)
+ 			QueryPerformanceCounter(&NewTime);
+-			unsigned long lTime = NewTime.QuadPart - m_lNextUpdate;
+-			if (lTime > m_lFrametime) {
+-				m_lNextUpdate = NewTime.QuadPart;
+-				break;
+-			}
+-		}
+ 	}
+ }
+ 
+@@ -3190,7 +3238,7 @@ void CGameClientShell::UpdateCameraZoom()
+     m_bZooming = LTTRUE;
+ 
+ 
+-    LTFLOAT fFovXZoomed, fZoomDist;
++    LTFLOAT fFovXZoomed = 0.0f, fZoomDist = 0.0f;
+ 
+ 	if (m_bZoomingIn)
+ 	{
+@@ -8741,6 +8789,9 @@ LRESULT CALLBACK HookedWindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
  		return 0;
  	}
  
@@ -1704,7 +2356,7 @@ index af86183..a861ebd 100644
  	switch(uMsg)
  	{
  		HANDLE_MSG(hWnd, WM_LBUTTONUP, CGameClientShell::OnLButtonUp);
-@@ -8765,7 +8789,7 @@ void CGameClientShell::OnChar(HWND hWnd, char c, int rep)
+@@ -8765,7 +8816,7 @@ void CGameClientShell::OnChar(HWND hWnd, char c, int rep)
  
  void CGameClientShell::OnLButtonUp(HWND hWnd, int x, int y, UINT keyFlags)
  {
@@ -1713,7 +2365,7 @@ index af86183..a861ebd 100644
  }
  
  void CGameClientShell::OnLButtonDown(HWND hwnd, BOOL fDoubleClick, int x, int y, UINT keyFlags)
-@@ -8782,34 +8806,34 @@ void CGameClientShell::OnLButtonDown(HWND hwnd, BOOL fDoubleClick, int x, int y,
+@@ -8782,34 +8833,34 @@ void CGameClientShell::OnLButtonDown(HWND hwnd, BOOL fDoubleClick, int x, int y,
  		g_tmrDblClick.Start(.5);
  	}*/
  
@@ -1754,7 +2406,7 @@ index af86183..a861ebd 100644
  }
  
  BOOL OnSetCursor(HWND hwnd, HWND hwndCursor, UINT codeHitTest, UINT msg)
-@@ -8882,6 +8906,14 @@ BOOL HookWindow()
+@@ -8882,6 +8933,14 @@ BOOL HookWindow()
  		ClipCursor(&wndRect);
  	}
  
@@ -1769,6 +2421,18 @@ index af86183..a861ebd 100644
  	g_SDLWindow = SDL_CreateWindowFrom(g_hMainWnd);
  
  	if(g_SDLWindow) {
+diff --git a/NOLF/ClientShellDLL/GameClientShell.h b/NOLF/ClientShellDLL/GameClientShell.h
+index c9d4ec0..95cc962 100644
+--- a/NOLF/ClientShellDLL/GameClientShell.h
++++ b/NOLF/ClientShellDLL/GameClientShell.h
+@@ -542,7 +542,6 @@ class CGameClientShell : public IClientShell
+ 		LTBOOL		m_bUserWantsFramerateLock; // If the user wants to override it, let them!
+ 		LTBOOL		m_bOldMouseLook; // If the user wants to use the old mouselook.
+ 		LONGLONG    m_lNextUpdate;
+-		LONGLONG    m_lFrametime;
+ 		int 		m_iPreviousMouseX;
+ 		int 		m_iPreviousMouseY;
+ 		int			m_iCurrentMouseX;
 diff --git a/NOLF/ClientShellDLL/GameSettings.cpp b/NOLF/ClientShellDLL/GameSettings.cpp
 index 6c85070..e1aa9bd 100644
 --- a/NOLF/ClientShellDLL/GameSettings.cpp
@@ -1834,8 +2498,406 @@ index 6c85070..e1aa9bd 100644
  }
  
  
+diff --git a/NOLF/ClientShellDLL/InputNames.cpp b/NOLF/ClientShellDLL/InputNames.cpp
+new file mode 100644
+index 0000000..9c2e3cf
+--- /dev/null
++++ b/NOLF/ClientShellDLL/InputNames.cpp
+@@ -0,0 +1,341 @@
++﻿// ----------------------------------------------------------------------- //
++//
++// MODULE  : InputNames.cpp
++//
++// PURPOSE : Language independent names for keys, buttons and axes
++//
++// ----------------------------------------------------------------------- //
++
++#include "stdafx.h"
++#include "InputNames.h"
++#include "dinput.h"
++#include "SDL.h"
++
++#pragma comment(lib, "dxguid.lib")
++
++extern ILTClient *g_pLTClient;
++
++namespace
++{
++	typedef BOOL (__stdcall *EnumObjectFn)(const DIDEVICEOBJECTINSTANCEA*, void*);
++
++	const int kEngineNameLen = 100;
++
++	// Input structures of lithtech.exe 1.004
++	struct EngineBinding
++	{
++		EngineBinding	*pPrev;
++		EngineBinding	*pNext;
++		char			szName[kEngineNameLen];		// 08, name of the object
++		char			szTyped[kEngineNameLen];	// 6C, name in the console command, goes to the config file
++		uint32			nObjectId;					// D0, DIDFT_
++		GUID			guidType;					// D4
++	};
++
++	struct EngineDevice
++	{
++		void			*pDevice;
++		uint8			pad1[0x80 - 4];
++		uint32			nType;						// 80, low byte is the kind of device
++		uint8			pad2[0x8C - 0x84];
++		EngineBinding	*pBindings;					// 8C, ring
++		uint8			pad3[0x300 - 0x90];
++		EngineDevice	*pNext;						// 300
++	};
++
++	template <class T> T Engine(uint32 nAddr)
++	{
++		return (T)((uint8*)GetModuleHandle(NULL) + (nAddr - 0x400000));
++	}
++
++	const uint32 kDeviceList = 0x4B3684;
++	const uint32 kDeviceMouse = 2;			// DIDEVTYPE_MOUSE of DirectInput 7
++	// Callback that searches the object of a new binding, and the variables with its result
++	const uint32 kFindObject = 0x438AD0;
++	const uint32 kFound = 0x4B3528;
++	const uint32 kFoundObject = 0x4B3538;
++	// Callbacks that collect the objects for TrackDevice and GetDeviceObjects
++	const uint32 kTrackObject = 0x439540;
++	const uint32 kListObject = 0x439BF0;
++
++	bool s_bHooked = false;
++
++	void MakeName(bool bMouse, uint32 nObjectId, const GUID &guid, char *pBuf)
++	{
++		int nInstance = DIDFT_GETINSTANCE(nObjectId);
++
++		// The engine knows these three on every device
++		if (guid == GUID_XAxis)					strcpy(pBuf, "##x-axis");
++		else if (guid == GUID_YAxis)			strcpy(pBuf, "##y-axis");
++		else if (guid == GUID_ZAxis)			strcpy(pBuf, "##z-axis");
++		// ##<number> is the first object with this number.  On a joystick that would be an axis.
++		else if (guid == GUID_Key || bMouse)	sprintf(pBuf, "##%d", nInstance);
++		else if (guid == GUID_RxAxis)			strcpy(pBuf, "X Rotation");
++		else if (guid == GUID_RyAxis)			strcpy(pBuf, "Y Rotation");
++		else if (guid == GUID_RzAxis)			strcpy(pBuf, "Z Rotation");
++		else if (nObjectId & DIDFT_AXIS)		sprintf(pBuf, "Slider %d", nInstance);
++		else if (nObjectId & DIDFT_POV)			sprintf(pBuf, "POV %d", nInstance);
++		else									sprintf(pBuf, "Button %d", nInstance);
++	}
++
++	void Rename(DIDEVICEOBJECTINSTANCEA &object)
++	{
++		// The callbacks don't know the device.  The buttons of a mouse are numbered from 3 and
++		// follow three axes of 4 bytes each.
++		int nInstance = DIDFT_GETINSTANCE(object.dwType);
++		bool bMouse = (object.dwType & DIDFT_BUTTON) && nInstance >= 3 &&
++					  object.dwOfs == FIELD_OFFSET(DIMOUSESTATE, rgbButtons) + (DWORD)nInstance - 3;
++		MakeName(bMouse, object.dwType, object.guidType, object.tszName);
++	}
++
++	BOOL __stdcall FindObject(const DIDEVICEOBJECTINSTANCEA *pObject, void *pTyped)
++	{
++		DIDEVICEOBJECTINSTANCEA object = *pObject;
++		Rename(object);
++
++		BOOL bContinue = DIENUM_CONTINUE;
++		if (stricmp((const char*)pTyped, object.tszName) == 0)
++		{
++			*Engine<int*>(kFound) = 1;
++			bContinue = DIENUM_STOP;
++		}
++		else
++		{
++			// Names from older config files
++			bContinue = Engine<EnumObjectFn>(kFindObject)(pObject, pTyped);
++		}
++		if (*Engine<int*>(kFound)) *Engine<DIDEVICEOBJECTINSTANCEA*>(kFoundObject) = object;
++		return bContinue;
++	}
++
++	BOOL __stdcall TrackObject(const DIDEVICEOBJECTINSTANCEA *pObject, void *pRef)
++	{
++		DIDEVICEOBJECTINSTANCEA object = *pObject;
++		Rename(object);
++		return Engine<EnumObjectFn>(kTrackObject)(&object, pRef);
++	}
++
++	BOOL __stdcall ListObject(const DIDEVICEOBJECTINSTANCEA *pObject, void *pRef)
++	{
++		DIDEVICEOBJECTINSTANCEA object = *pObject;
++		Rename(object);
++		return Engine<EnumObjectFn>(kListObject)(&object, pRef);
++	}
++
++	// The "push callback" instructions before the calls of EnumObjects
++	struct Hook
++	{
++		uint32			nAddr;
++		uint32			nCallback;
++		EnumObjectFn	pfnNew;
++	};
++
++	const Hook kHooks[] =
++	{
++		{ 0x4388CF, kFindObject,	FindObject },
++		{ 0x439387, kTrackObject,	TrackObject },
++		{ 0x439B4E, kListObject,	ListObject },
++		{ 0x439F0A, kListObject,	ListObject },
++	};
++	const int kNumHooks = sizeof(kHooks) / sizeof(kHooks[0]);
++
++	void SetOperand(uint32 nAddr, void *pValue)
++	{
++		void **pOperand = Engine<void**>(nAddr + 1);
++		DWORD dwOld;
++		if (!VirtualProtect(pOperand, sizeof(void*), PAGE_EXECUTE_READWRITE, &dwOld)) return;
++		*pOperand = pValue;
++		VirtualProtect(pOperand, sizeof(void*), dwOld, &dwOld);
++	}
++
++	struct KeyLabel
++	{
++		uint8		nScan;
++		const char	*pszLabel;
++	};
++
++	const KeyLabel kKeyLabels[] =
++	{
++		{ DIK_ESCAPE, "Esc" },			{ DIK_BACK, u8"退格" },				{ DIK_TAB, "Tab" },
++		{ DIK_RETURN, u8"回车" },		{ DIK_LCONTROL, u8"左 Ctrl" },		{ DIK_RCONTROL, u8"右 Ctrl" },
++		{ DIK_LSHIFT, u8"左 Shift" },	{ DIK_RSHIFT, u8"右 Shift" },		{ DIK_LMENU, u8"左 Alt" },
++		{ DIK_RMENU, u8"右 Alt" },		{ DIK_SPACE, u8"空格" },			{ DIK_CAPITAL, "Caps Lock" },
++		{ DIK_NUMLOCK, "Num Lock" },	{ DIK_SCROLL, "Scroll Lock" },		{ DIK_SYSRQ, "Print Screen" },
++		{ DIK_PAUSE, "Pause" },			{ DIK_INSERT, "Insert" },			{ DIK_DELETE, "Delete" },
++		{ DIK_HOME, "Home" },			{ DIK_END, "End" },					{ DIK_PRIOR, "Page Up" },
++		{ DIK_NEXT, "Page Down" },		{ DIK_UP, u8"上方向键" },			{ DIK_DOWN, u8"下方向键" },
++		{ DIK_LEFT, u8"左方向键" },		{ DIK_RIGHT, u8"右方向键" },		{ DIK_LWIN, u8"左 Win" },
++		{ DIK_RWIN, u8"右 Win" },		{ DIK_APPS, u8"菜单键" },
++		{ DIK_NUMPAD0, u8"小键盘 0" },	{ DIK_NUMPAD1, u8"小键盘 1" },		{ DIK_NUMPAD2, u8"小键盘 2" },
++		{ DIK_NUMPAD3, u8"小键盘 3" },	{ DIK_NUMPAD4, u8"小键盘 4" },		{ DIK_NUMPAD5, u8"小键盘 5" },
++		{ DIK_NUMPAD6, u8"小键盘 6" },	{ DIK_NUMPAD7, u8"小键盘 7" },		{ DIK_NUMPAD8, u8"小键盘 8" },
++		{ DIK_NUMPAD9, u8"小键盘 9" },	{ DIK_DECIMAL, u8"小键盘 ." },		{ DIK_ADD, u8"小键盘 +" },
++		{ DIK_SUBTRACT, u8"小键盘 -" },	{ DIK_MULTIPLY, u8"小键盘 *" },		{ DIK_DIVIDE, u8"小键盘 /" },
++		{ DIK_NUMPADENTER, u8"小键盘回车" },
++		{ DIK_F1, "F1" },	{ DIK_F2, "F2" },	{ DIK_F3, "F3" },	{ DIK_F4, "F4" },
++		{ DIK_F5, "F5" },	{ DIK_F6, "F6" },	{ DIK_F7, "F7" },	{ DIK_F8, "F8" },
++		{ DIK_F9, "F9" },	{ DIK_F10, "F10" },	{ DIK_F11, "F11" },	{ DIK_F12, "F12" },
++	};
++
++	// Characters of the main block on a US keyboard, by scan code
++	const char kUSKeys[] = "\0\0" "1234567890-=\0\0" "QWERTYUIOP[]\0\0" "ASDFGHJKL;'`\0" "\\ZXCVBNM,./";
++}
++
++void InputNames::Init()
++{
++	for (int i = 0; i < kNumHooks; i++)
++	{
++		const uint8 *pCode = Engine<const uint8*>(kHooks[i].nAddr);
++		if (IsBadReadPtr(pCode, 5) || pCode[0] != 0x68 || *(uint32*)(pCode + 1) != (uint32)Engine<void*>(kHooks[i].nCallback))
++		{
++			SDL_Log("InputNames: unknown lithtech.exe, the names of keys depend on the language of Windows");
++			return;
++		}
++	}
++	for (int i = 0; i < kNumHooks; i++) SetOperand(kHooks[i].nAddr, kHooks[i].pfnNew);
++	s_bHooked = true;
++	UpdateBindings();
++
++	// The configuration was read before this DLL was loaded. Under the names of Windows two keys with
++	// the same name replaced each other, and a joystick had other names, so its bindings are read again
++	FILE *pFile = fopen("autoexec.cfg", "rt");
++	if (!pFile) return;
++	char szLine[1024];
++	while (fgets(szLine, sizeof(szLine), pFile))
++	{
++		// Keys that are written by their name in some language are bound already
++		const char *pszDevice = strstr(szLine, "##keyboard");
++		if (!pszDevice) pszDevice = strstr(szLine, "##mouse");
++		if (pszDevice && !strstr(pszDevice + 2, "##")) continue;
++		if (strncmp(szLine, "rangebind ", 10) && strncmp(szLine, "rangescale ", 11) && strncmp(szLine, "scale ", 6)) continue;
++		szLine[strcspn(szLine, "\r\n")] = 0;
++		g_pLTClient->RunConsoleString(szLine);
++	}
++	fclose(pFile);
++}
++
++void InputNames::Term()
++{
++	if (!s_bHooked) return;
++	for (int i = 0; i < kNumHooks; i++) SetOperand(kHooks[i].nAddr, Engine<void*>(kHooks[i].nCallback));
++	s_bHooked = false;
++}
++
++void InputNames::UpdateBindings()
++{
++	if (!s_bHooked) return;
++	for (EngineDevice *pDevice = *Engine<EngineDevice**>(kDeviceList); pDevice; pDevice = pDevice->pNext)
++	{
++		EngineBinding *pBinding = pDevice->pBindings;
++		if (!pBinding) continue;
++		do
++		{
++			MakeName((pDevice->nType & 0xFF) == kDeviceMouse, pBinding->nObjectId, pBinding->guidType, pBinding->szName);
++			strcpy(pBinding->szTyped, pBinding->szName);
++			pBinding = pBinding->pNext;
++		}
++		while (pBinding != pDevice->pBindings);
++	}
++}
++
++const char* InputNames::Device(uint32 nDeviceType, const char *pszName)
++{
++	if (nDeviceType == DEVICETYPE_KEYBOARD) return "##keyboard";
++	if (nDeviceType == DEVICETYPE_MOUSE) return "##mouse";
++	return pszName;
++}
++
++uint32 InputNames::Type(uint32 nDeviceType, const char *pszTrigger)
++{
++	if (stricmp(pszTrigger, "##x-axis") == 0) return CONTROLTYPE_XAXIS;
++	if (stricmp(pszTrigger, "##y-axis") == 0) return CONTROLTYPE_YAXIS;
++	if (stricmp(pszTrigger, "##z-axis") == 0) return CONTROLTYPE_ZAXIS;
++	if (ScanCode(pszTrigger)) return nDeviceType == DEVICETYPE_KEYBOARD ? CONTROLTYPE_KEY : CONTROLTYPE_BUTTON;
++
++	uint32 nType = CONTROLTYPE_UNKNOWN;
++	DeviceObject *pObjects = g_pLTClient->GetDeviceObjects(nDeviceType);
++	for (DeviceObject *pObj = pObjects; pObj; pObj = pObj->m_pNext)
++	{
++		if (strcmp(pszTrigger, pObj->m_ObjectName) == 0)
++		{
++			nType = pObj->m_ObjectType;
++			break;
++		}
++	}
++	if (pObjects) g_pLTClient->FreeDeviceObjects(pObjects);
++	return nType;
++}
++
++int InputNames::ScanCode(const char *pszTrigger)
++{
++	return pszTrigger[0] == '#' && pszTrigger[1] == '#' ? atoi(pszTrigger + 2) : 0;
++}
++
++int InputNames::KeyCode(const char *pszTrigger)
++{
++	int nScan = ScanCode(pszTrigger);
++	if (!nScan) return -1;
++	// These two share their code with another key
++	if (nScan == DIK_NUMLOCK) return VK_NUMLOCK;
++	if (nScan == DIK_PAUSE) return VK_PAUSE;
++	// The keypad gives cursor keys here
++	static const uint8 aKeypad[] = { VK_NUMPAD7, VK_NUMPAD8, VK_NUMPAD9, VK_SUBTRACT, VK_NUMPAD4, VK_NUMPAD5, VK_NUMPAD6,
++									 VK_ADD, VK_NUMPAD1, VK_NUMPAD2, VK_NUMPAD3, VK_NUMPAD0, VK_DECIMAL };
++	if (nScan >= DIK_NUMPAD7 && nScan <= DIK_DECIMAL) return aKeypad[nScan - DIK_NUMPAD7];
++
++	UINT nKey = MapVirtualKey((nScan & 0x7F) | ((nScan & 0x80) ? 0xE000 : 0), MAPVK_VSC_TO_VK_EX);
++	switch (nKey)
++	{
++		case VK_LSHIFT:		case VK_RSHIFT:		return VK_SHIFT;
++		case VK_LCONTROL:	case VK_RCONTROL:	return VK_CONTROL;
++		case VK_LMENU:		case VK_RMENU:		return VK_MENU;
++		case 0:									return -1;
++	}
++	return (int)nKey;
++}
++
++void InputNames::Label(uint32 nDeviceType, const char *pszTrigger, char *pBuf, int nBufLen)
++{
++	int nCode = ScanCode(pszTrigger);
++	pBuf[0] = 0;
++	if (nDeviceType == DEVICETYPE_KEYBOARD && nCode)
++	{
++		for (int i = 0; i < sizeof(kKeyLabels) / sizeof(kKeyLabels[0]); i++)
++			if (kKeyLabels[i].nScan == nCode) _snprintf(pBuf, nBufLen, "%s", kKeyLabels[i].pszLabel);
++		if (!pBuf[0])
++		{
++			char cKey = nCode < sizeof(kUSKeys) ? kUSKeys[nCode] : 0;
++			// Letters and signs of the current layout, as long as the fonts have them
++			if (cKey && !isdigit(cKey))
++			{
++				UINT nChar = MapVirtualKey(MapVirtualKey(nCode, MAPVK_VSC_TO_VK), MAPVK_VK_TO_CHAR) & 0x7FFFFFFF;
++				if (nChar > ' ' && nChar < 0x7F) cKey = (char)nChar;
++			}
++			if (cKey)	_snprintf(pBuf, nBufLen, "%c", cKey);
++			else		_snprintf(pBuf, nBufLen, u8"按键 %d", nCode);
++		}
++	}
++	else if (nDeviceType == DEVICETYPE_MOUSE && nCode)
++	{
++		static const char *aButtons[] = { u8"左键", u8"右键", u8"中键" };
++		if (nCode < 6)	_snprintf(pBuf, nBufLen, "%s", aButtons[Max(nCode - 3, 0)]);
++		else			_snprintf(pBuf, nBufLen, u8"侧键 %d", nCode - 5);
++	}
++	else if (nDeviceType == DEVICETYPE_JOYSTICK)
++	{
++		static const struct { const char *pszName, *pszLabel; } aParts[] =
++		{
++			{ "##x-axis", u8"X 轴" },		{ "##y-axis", u8"Y 轴" },		{ "##z-axis", u8"Z 轴" },
++			{ "X Rotation", u8"X 旋转" },	{ "Y Rotation", u8"Y 旋转" },	{ "Z Rotation", u8"Z 旋转" },
++			{ "Slider", u8"滑块" },			{ "Button", u8"按钮" },			{ "POV", u8"方向帽" },
++		};
++		for (int i = 0; i < sizeof(aParts) / sizeof(aParts[0]) && !pBuf[0]; i++)
++		{
++			int nLen = strlen(aParts[i].pszName);
++			if (strncmp(pszTrigger, aParts[i].pszName, nLen) == 0)
++				_snprintf(pBuf, nBufLen, "%s%s", aParts[i].pszLabel, pszTrigger + nLen);
++		}
++	}
++	if (!pBuf[0]) _snprintf(pBuf, nBufLen, "%s", pszTrigger);
++	pBuf[nBufLen - 1] = 0;
++}
+diff --git a/NOLF/ClientShellDLL/InputNames.h b/NOLF/ClientShellDLL/InputNames.h
+new file mode 100644
+index 0000000..0e7ac9c
+--- /dev/null
++++ b/NOLF/ClientShellDLL/InputNames.h
+@@ -0,0 +1,45 @@
++// ----------------------------------------------------------------------- //
++//
++// MODULE  : InputNames.h
++//
++// PURPOSE : Language independent names for keys, buttons and axes
++//
++//	DirectInput reports the names of devices and their objects in the language of Windows and the
++//	keyboard layout.  The engine identifies bindings by these names, so what works on an English
++//	system fails on others: names the console can't read, two keys with one name, "&" for the 1 key.
++//	While the hooks are installed the engine gets these names instead:
++//
++//		keyboard	##<scan code>				the notation of the engine's own config files
++//		mouse		##x-axis ##y-axis ##z-axis, buttons from ##3
++//		joystick	X Axis, Slider 0, Button 0, POV 0
++//
++// ----------------------------------------------------------------------- //
++
++#ifndef __INPUT_NAMES_H__
++#define __INPUT_NAMES_H__
++
++namespace InputNames
++{
++	void	Init();
++	void	Term();
++
++	// Gives bindings that were read from a config file with other names the names above
++	void	UpdateBindings();
++
++	// Name of a device for console commands
++	const char*	Device(uint32 nDeviceType, const char *pszName);
++
++	// CONTROLTYPE_ of a trigger
++	uint32	Type(uint32 nDeviceType, const char *pszTrigger);
++
++	// Scan code of a keyboard trigger, 0 if it has none
++	int		ScanCode(const char *pszTrigger);
++
++	// Windows key code of a keyboard trigger, -1 if it has none
++	int		KeyCode(const char *pszTrigger);
++
++	// Trigger name for the player
++	void	Label(uint32 nDeviceType, const char *pszTrigger, char *pBuf, int nBufLen);
++}
++
++#endif // __INPUT_NAMES_H__
 diff --git a/NOLF/ClientShellDLL/InterfaceMgr.cpp b/NOLF/ClientShellDLL/InterfaceMgr.cpp
-index 4f4b647..b02dedd 100644
+index 4f4b647..93894dd 100644
 --- a/NOLF/ClientShellDLL/InterfaceMgr.cpp
 +++ b/NOLF/ClientShellDLL/InterfaceMgr.cpp
 @@ -2803,7 +2803,7 @@ LTBOOL CInterfaceMgr::OnKeyUp(int key)
@@ -1847,6 +2909,19 @@ index 4f4b647..b02dedd 100644
  
  	if (g_pConsoleMgr->IsVisible()) {
  		g_pConsoleMgr->HandleChar(c);
+@@ -4316,6 +4316,12 @@ void CInterfaceMgr::OnRButtonDown(int x, int y)
+ 		{
+ 			m_MainWnd.HandleRButtonDown(x,y);
+ 		}	break;
++	case GS_POPUP:
++		{
++			// Allow closing popups (like the one when picking up an intelligence item)
++			//     with right mouse button instead of just Escape which is a bit hard to reach
++			m_PopupText.Clear();
++		} break;
+ 	}
+ }
+ 
 diff --git a/NOLF/ClientShellDLL/InterfaceResMgr.cpp b/NOLF/ClientShellDLL/InterfaceResMgr.cpp
 index ac7ef2b..7bf7377 100644
 --- a/NOLF/ClientShellDLL/InterfaceResMgr.cpp
@@ -2286,6 +3361,72 @@ index 7ee7f5e..52287e5 100644
  	CLTGUIFont			*m_pTitleFont;			// Title font
  	CLTGUIFont			*m_pLargeFont;			// Large fading font
  	CLTGUIFont			*m_pMediumFont;			// Medium fading font
+diff --git a/NOLF/ClientShellDLL/JoystickAxis.cpp b/NOLF/ClientShellDLL/JoystickAxis.cpp
+index ba2ed96..bfd7f6a 100644
+--- a/NOLF/ClientShellDLL/JoystickAxis.cpp
++++ b/NOLF/ClientShellDLL/JoystickAxis.cpp
+@@ -2,6 +2,7 @@
+ #include "FolderMgr.h"
+ #include "BaseFolder.h"
+ #include "JoystickAxis.h"
++#include "InputNames.h"
+ #include "clientres.h"
+ 
+ 
+@@ -234,7 +235,9 @@ CCycleCtrl *CJoystickAxisBase::BuildAxisOption(ILTClient *pClientDE, CBaseFolder
+ 	{
+ 		// Construct the string for the option (ie "Select axis [axis name]");
+ 		char szBuffer[2048];
+-		sprintf(szBuffer, "[%s]", m_aryAxisInfo[i].GetName());
++		char szLabel[128];
++		InputNames::Label(DEVICETYPE_JOYSTICK, m_aryAxisInfo[i].GetName(), szLabel, sizeof(szLabel));
++		sprintf(szBuffer, "[%s]", szLabel);
+ 
+ 		// Add the string to the control
+ 		HSTRING hTemp=pClientDE->CreateString(szBuffer);
+diff --git a/NOLF/ClientShellDLL/LoadingScreen.cpp b/NOLF/ClientShellDLL/LoadingScreen.cpp
+index d582e31..bbf31d0 100644
+--- a/NOLF/ClientShellDLL/LoadingScreen.cpp
++++ b/NOLF/ClientShellDLL/LoadingScreen.cpp
+@@ -459,13 +459,6 @@ LTBOOL CLoadingScreen::Update()
+ 	pFont->Draw(m_hWorldName, hDestSurf, m_TextPos.x+1, m_TextPos.y+1, LTF_JUSTIFY_CENTER,kBlack);
+ 	pFont->Draw(m_hWorldName, hDestSurf, m_TextPos.x, m_TextPos.y, LTF_JUSTIFY_CENTER,kWhite);
+ 
+-    g_pLTClient->EndOptimized2D();
+-
+-	g_pLTClient->End3D();
+-
+-
+-
+-
+ 
+ //	HSURFACE hBack = g_pInterfaceResMgr->GetSharedSurface(m_sBackground);
+ //  g_pLTClient->DrawSurfaceToSurface(hDestSurf, hBack, LTNULL, xo, yo);
+@@ -505,6 +498,11 @@ LTBOOL CLoadingScreen::Update()
+ 	    g_pOptimizedRenderer->FillRect(hDestSurf,&rect,hShadeColor);
+ 	}
+ 
++	// The bars belong inside the optimized 2D block, where they are drawn by the graphics card
++    g_pLTClient->EndOptimized2D();
++
++	g_pLTClient->End3D();
++
+     g_pLTClient->FlipScreen(FLIPSCREEN_CANDRAWCONSOLE);
+ 
+ 	// Count it..
+diff --git a/NOLF/ClientShellDLL/LtWnd.cpp b/NOLF/ClientShellDLL/LtWnd.cpp
+index 998ccec..4f1cbe3 100644
+--- a/NOLF/ClientShellDLL/LtWnd.cpp
++++ b/NOLF/ClientShellDLL/LtWnd.cpp
+@@ -313,7 +313,7 @@ void CLTWnd::DeleteTransparentColor()
+ // ----------------------------------------------------------------------- //
+ BOOL CLTWnd::EnableWindow(BOOL bEnable)
+ {
+-	BOOL bRet;
++	BOOL bRet = FALSE;
+ 	if (!m_bEnabled)
+ 	{
+ 		bRet = TRUE;
 diff --git a/NOLF/ClientShellDLL/MessageBox.cpp b/NOLF/ClientShellDLL/MessageBox.cpp
 index 4f0b7a6..3fa0487 100644
 --- a/NOLF/ClientShellDLL/MessageBox.cpp
@@ -2350,6 +3491,35 @@ index 2354ea4..48edaa1 100644
  		m_zText[m_nTextLen] = '\0';	// terminate the string
  	}
  }
+diff --git a/NOLF/ClientShellDLL/Music.cpp b/NOLF/ClientShellDLL/Music.cpp
+index a394b83..1ded404 100644
+--- a/NOLF/ClientShellDLL/Music.cpp
++++ b/NOLF/ClientShellDLL/Music.cpp
+@@ -474,6 +474,11 @@ void CMusic::Stop(const LTDMEnactTypes nStart)
+ 
+ 	// Stop playing music
+ 	m_pMusicMgr->Stop(nStart);
++
++	// The engine keeps the number of the intensity that it stopped, and then ignores a request
++	// to start that same intensity again, which left the level silent
++	*(int*)((char*)m_pMusicMgr + 0x9C) = 0;
++
+     m_State.bPlaying = LTFALSE;
+ 
+ 	m_bPlaying = LTFALSE;
+@@ -613,5 +618,11 @@ LTBOOL CMusic::RestoreMusicState(const CMusicState & newState)
+ 		}
+ 	}
+ 
++	// The server only sends an intensity when the mood changes
++	if (newState.bPlaying)
++	{
++		ChangeIntensity(newState.nIntensity, newState.nIntensityEnact);
++	}
++
+     return LTTRUE;
+ }
+\ No newline at end of file
 diff --git a/NOLF/ClientShellDLL/OptimizedRenderer.cpp b/NOLF/ClientShellDLL/OptimizedRenderer.cpp
 index e3441ea..21c554f 100644
 --- a/NOLF/ClientShellDLL/OptimizedRenderer.cpp
@@ -2477,24 +3647,161 @@ index 09bd054..b1ffb3c 100644
  	bool m_bInit;
  };
 diff --git a/NOLF/ClientShellDLL/PlayerStats.cpp b/NOLF/ClientShellDLL/PlayerStats.cpp
-index 9a640ad..95e83c8 100644
+index 9a640ad..afd094f 100644
 --- a/NOLF/ClientShellDLL/PlayerStats.cpp
 +++ b/NOLF/ClientShellDLL/PlayerStats.cpp
-@@ -4191,7 +4191,7 @@ void CPlayerStats::DrawBoundWeapons(HSURFACE hScreen)
- 		hTextColor = SETRGB(fade,fade,fade);
- 	}
+@@ -11,6 +11,7 @@
+ // ----------------------------------------------------------------------- //
  
--	int nTextOffset = (m_nIconSize * fUIScale) - 8;
-+	int nTextOffset = (m_nIconSize * fUIScale) - 9;
- 	if (m_bLargeNumbers)
- 		nTextOffset -= 8;
- 	for (int i = 0; i < 10; i++)
+ #include "stdafx.h"
++#include "InputNames.h"
+ #include "PlayerStats.h"
+ #include "WeaponMgr.h"
+ #include <stdio.h>
+@@ -1440,6 +1441,9 @@ void CPlayerStats::DrawPlayerStats(HSURFACE hScreen, int nLeft, int nTop, int nR
+ 		{
+ 			if (g_pInterfaceMgr->GetSunglassMode() == SUN_NONE)
+ 				DrawScope(hScreen,nLeft,nTop,nRight,nBottom);
++
++			DrawScopeWidescreenBorders(hScreen); // Even when using sunglasses we want the widescreen borders around the scope
++
+ 		} break;
+ 
+ 	case OVM_SCUBA:
+@@ -2870,27 +2874,6 @@ void CPlayerStats::DrawScope(HSURFACE hScreen, int nLeft, int nTop, int nRight,
+ 	srect.bottom = 2;
+ 	srect.right = 2;
+ 
+-	// Draw some filler for widescreen users
+-	int xo = g_pInterfaceResMgr->GetXOffset();
+-
+-	// These use to be FillRect. Scaling a texture is way faster than whatever that was doing.
+-	if (xo > 0)
+-	{
+-		rect.left = 0;
+-		rect.right = xo;
+-		rect.top = 0;
+-		rect.bottom = g_pInterfaceResMgr->GetScreenHeight();
+-
+-		g_pOptimizedRenderer->FillRect(hScreen, &rect, LTNULL);
+-
+-		rect.right = g_pInterfaceResMgr->GetScreenWidth();
+-		rect.left = g_pInterfaceResMgr->GetScreenWidth() - xo;
+-		rect.top = 0;
+-		rect.bottom = g_pInterfaceResMgr->GetScreenHeight();
+-
+-		g_pOptimizedRenderer->FillRect(hScreen, &rect, LTNULL);
+-	}
+-
+ 	switch (nType)
+ 	{
+ 	case 0:
+@@ -3030,6 +3013,40 @@ void CPlayerStats::DrawScope(HSURFACE hScreen, int nLeft, int nTop, int nRight,
+ 
+ }
+ 
++// ----------------------------------------------------------------------- //
++//
++//	ROUTINE:	CPlayerStats::DrawScopeWidescreenBorders()
++//
++//	PURPOSE:	In widescreen resolutions, draw black bars left/right of the scope mask
++//              to get the proper "whole screen is black except for round scope area in center"
++//
++// ----------------------------------------------------------------------- //
++void CPlayerStats::DrawScopeWidescreenBorders(HSURFACE hScreen)
++{
++	// Cover the sides of the scope picture on a wide screen
++	// Draw some filler for widescreen users
++	int xo = g_pInterfaceResMgr->GetXOffset();
++
++	// These use to be FillRect. Scaling a texture is way faster than whatever that was doing.
++	if (xo > 0)
++	{
++		LTRect rect;
++		rect.left = 0;
++		rect.right = xo;
++		rect.top = 0;
++		rect.bottom = g_pInterfaceResMgr->GetScreenHeight();
++
++		g_pOptimizedRenderer->FillRect(hScreen, &rect, LTNULL);
++
++		rect.right = g_pInterfaceResMgr->GetScreenWidth();
++		rect.left = g_pInterfaceResMgr->GetScreenWidth() - xo;
++		rect.top = 0;
++		rect.bottom = g_pInterfaceResMgr->GetScreenHeight();
++
++		g_pOptimizedRenderer->FillRect(hScreen, &rect, LTNULL);
++	}
++}
++
+ // ----------------------------------------------------------------------- //
+ //
+ //	ROUTINE:	CPlayerStats::DrawScuba()
+@@ -3052,7 +3069,7 @@ void CPlayerStats::DrawScuba(HSURFACE hScreen, int nLeft, int nTop, int nRight,
+ // ----------------------------------------------------------------------- //
+ void CPlayerStats::DrawSunglass(HSURFACE hScreen, int nLeft, int nTop, int nRight, int nBottom)
+ {
+-	// Don't draw the sunglasses if the weapon is diabled...
++	// Don't draw the sunglasses if the weapon is disabled...
+ 
+ 	CWeaponModel* pWeapon = g_pGameClientShell->GetWeaponModel();
+ 	if (!pWeapon || pWeapon->IsDisabled()) return;
+@@ -4110,7 +4127,8 @@ void CPlayerStats::UpdateWeaponBindings()
+ 		DeviceBinding* ptr = pBindings;
+ 		while (!bFound && ptr)
+ 		{
+-			if (stricmp(ptr->strTriggerName,szTriggers[i])==0)
++			// The scan codes of the number keys start with 2
++			if (InputNames::ScanCode(ptr->strTriggerName) == 2 + i)
+ 			{
+ 				GameAction* pAction = ptr->pActionHead;
+ 				if (pAction && pAction->nActionCode >= COMMAND_ID_WEAPON_BASE && pAction->nActionCode <= COMMAND_ID_WEAPON_MAX)
+diff --git a/NOLF/ClientShellDLL/PlayerStats.h b/NOLF/ClientShellDLL/PlayerStats.h
+index b7a98b5..036b202 100644
+--- a/NOLF/ClientShellDLL/PlayerStats.h
++++ b/NOLF/ClientShellDLL/PlayerStats.h
+@@ -143,6 +143,7 @@ protected:
+ 
+     void        DrawPlayerStats(HSURFACE hScreen, int nLeft, int nTop, int nRight, int nBottom, LTBOOL bShowStats);
+ 	void		DrawScope(HSURFACE hScreen, int nLeft, int nTop, int nRight, int nBottom);
++	void		DrawScopeWidescreenBorders(HSURFACE hScreen); // For zooming with glasses
+ 	void		DrawScuba(HSURFACE hScreen, int nLeft, int nTop, int nRight, int nBottom);
+ 	void		DrawSunglass(HSURFACE hScreen, int nLeft, int nTop, int nRight, int nBottom);
+     void        DrawObjectives(HSURFACE hScreen);
+diff --git a/NOLF/ClientShellDLL/PolyGridFX.cpp b/NOLF/ClientShellDLL/PolyGridFX.cpp
+index 8137887..f609ea1 100644
+--- a/NOLF/ClientShellDLL/PolyGridFX.cpp
++++ b/NOLF/ClientShellDLL/PolyGridFX.cpp
+@@ -411,7 +411,7 @@ void CPolyGridFX::PrecalculatePlasma()
+ 		{
+ 			testDist = (float)((x-halfWidth)*(x-halfWidth) + (y-halfHeight)*(y-halfHeight));
+ 			t = testDist / maxDistSqr;
+-            m_DistanceGrid[y*height+x] = (uint8)(t * 255.0f);
++            m_DistanceGrid[y*width+x] = (uint8)(t * 255.0f);
+ 		}
+ 	}
+ }
+diff --git a/NOLF/ClientShellDLL/PopupText.cpp b/NOLF/ClientShellDLL/PopupText.cpp
+index b43a940..d9055e4 100644
+--- a/NOLF/ClientShellDLL/PopupText.cpp
++++ b/NOLF/ClientShellDLL/PopupText.cpp
+@@ -298,7 +298,9 @@ void CPopupText::Update()
+ LTBOOL CPopupText::OnKeyDown(int key, int rep)
+ {
+ 	// They pressed escape - close the popup
+-	if (key == VK_ESCAPE)// || key == m_nKey)
++	// Also close popups (like the one when picking up an intelligence item) with
++	//     the activate key that might've opened it (that part used to be commented out)
++	if (key == VK_ESCAPE || key == m_nKey)
+ 	{
+ 		Clear();
+         return LTTRUE;
 diff --git a/NOLF/ClientShellDLL/UICanvas.cpp b/NOLF/ClientShellDLL/UICanvas.cpp
 new file mode 100644
-index 0000000..6373ece
+index 0000000..377b9cb
 --- /dev/null
 +++ b/NOLF/ClientShellDLL/UICanvas.cpp
-@@ -0,0 +1,654 @@
+@@ -0,0 +1,674 @@
 +// UICanvas.cpp: resolution independent 2D canvas for the interface.
 +
 +#include "stdafx.h"
@@ -2616,19 +3923,36 @@ index 0000000..6373ece
 +	}
 +
 +	// The engine copies a surface that is not a texture into the locked back buffer, which costs
-+	// several milliseconds per draw at high resolutions.  So small images are drawn as textures.
-+	// Interface textures have 15 bit colours, large pictures keep the slow way for their quality.
-+	const int kMaxTexturePixels = 512 * 512;
-+
++	// several milliseconds per draw at high resolutions, 45 for a full screen picture at 4K.
++	// So images are drawn as textures.
 +	inline uint32 &Flags(HSURFACE hSurf) { return ((EngineSurface*)hSurf)->nFlags; }
 +
 +	bool WantsTexture(HSURFACE hDest, HSURFACE hSrc)
 +	{
-+		if (!s_bOptimized2D || !UICanvas::IsScreen(hDest) || !IsKnownEngine()) return false;
-+		if (Flags(hSrc) & SURFACE_OPTIMIZED) return false;
++		return s_bOptimized2D && UICanvas::IsScreen(hDest) && IsKnownEngine() && !(Flags(hSrc) & SURFACE_OPTIMIZED);
++	}
++
++	// Interface textures have 15 bit colours.  An ordered dither hides the steps in large pictures.
++	const int kDitherPixels = 512 * 512;
++
++	void Dither(HSURFACE hSurf)
++	{
++		static const uint8 s_aBayer[4][4] = { {0, 4, 1, 5}, {6, 2, 7, 3}, {1, 5, 0, 4}, {7, 3, 6, 2} };
 +		int nWidth, nHeight;
-+		UICanvas::DeviceDims(hSrc, nWidth, nHeight);
-+		return nWidth * nHeight <= kMaxTexturePixels;
++		UICanvas::DeviceDims(hSurf, nWidth, nHeight);
++		UICanvas::Pixels px;
++		if (nWidth * nHeight <= kDitherPixels || !UICanvas::Lock(hSurf, px)) return;
++		for (int y = 0; px.nBytes == 4 && y < nHeight; y++)
++		{
++			uint8 *p = px.pBits + y * px.nPitch;
++			for (int x = 0; x < nWidth; x++, p += 4)
++				for (int c = 0; c < 3; c++)
++				{
++					int n = p[c] + s_aBayer[y & 3][x & 3];
++					p[c] = (uint8)(n > 255 ? 255 : n);
++				}
++		}
++		UICanvas::Unlock(hSurf);
 +	}
 +
 +	// The renderer ignores the alpha of these textures, so an image with a transparent colour is
@@ -2717,7 +4041,10 @@ index 0000000..6373ece
 +		if (eMode != BLIT_SOLID && WantsTexture(hDest, hSrc))
 +		{
 +			if (eMode == BLIT_COPY)
++			{
++				Dither(hSrc);
 +				s_pClient->OptimizeSurface(hSrc, LTNULL);
++			}
 +			else if (const KeyedImage *pImage = GetKeyed(hSrc, hKey))
 +			{
 +				s_pClient->SetOptimized2DBlend(LTSURFACEBLEND_MASK);
@@ -3217,3 +4544,365 @@ index 0000000..db2476a
 +}
 +
 +#endif
+diff --git a/NOLF/ClientShellDLL/WeaponModel.cpp b/NOLF/ClientShellDLL/WeaponModel.cpp
+index f1cd2db..84b782c 100644
+--- a/NOLF/ClientShellDLL/WeaponModel.cpp
++++ b/NOLF/ClientShellDLL/WeaponModel.cpp
+@@ -158,6 +158,10 @@ CWeaponModel::CWeaponModel()
+     m_pWeapon   = LTNULL;
+     m_pAmmo     = LTNULL;
+ 
++	// To remember last ammo per weapon
++	m_nNumWeapons = 0;
++	m_nLastAmmoPerWeapon = LTNULL;
++
+ 	m_fMovementPerturb		= 0.0f;
+ 
+     m_bDisabled             = LTFALSE;
+@@ -187,6 +191,14 @@ CWeaponModel::~CWeaponModel()
+ 	RemoveMods();
+ 
+ 	m_PVFXMgr.Term();
++
++	// To remember last ammo per weapon
++	if (m_nLastAmmoPerWeapon != LTNULL)
++	{
++		debug_deletea(m_nLastAmmoPerWeapon);
++		m_nLastAmmoPerWeapon = LTNULL;
++		m_nNumWeapons = 0;
++	}
+ }
+ 
+ // ----------------------------------------------------------------------- //
+@@ -215,6 +227,14 @@ LTBOOL CWeaponModel::Init()
+ 
+    g_vtCameraShutterSpeed.Init(g_pLTClient, "CameraShutterSpeed", NULL, 0.3f);
+ 
++   // To remember last ammo per weapon
++   m_nNumWeapons = g_pWeaponMgr->GetNumWeapons();
++   m_nLastAmmoPerWeapon = debug_newa(uint8, m_nNumWeapons);
++   for (int i = 0; i < m_nNumWeapons; ++i)
++   {
++	   m_nLastAmmoPerWeapon[i] = WMGR_INVALID_ID;
++   }
++
+     return LTTRUE;
+ }
+ 
+@@ -239,6 +259,12 @@ LTBOOL CWeaponModel::Create(ILTClient* pClientDE, uint8 nWeaponId, uint8 nAmmoId
+ 	m_pAmmo	= g_pWeaponMgr->GetAmmo(nAmmoId);
+     if (!m_pAmmo) return LTFALSE;
+ 
++	// Remember this ammo
++	if (m_nWeaponId < m_nNumWeapons)
++	{
++		m_nLastAmmoPerWeapon[m_nWeaponId] = m_nAmmoId;
++	}
++
+ 	// Important to update this before we access PlayerStats...
+ 
+ 	g_pInterfaceMgr->UpdateWeaponStats(nWeaponId, nAmmoId, dwAmmo);
+@@ -2547,8 +2573,12 @@ void CWeaponModel::Deselect()
+     uint32 dwDeselectAni = GetDeselectAni();
+     LTBOOL bPlayDeselectAni = (m_hObject && dwDeselectAni != INVALID_ANI);
+ 
+-	// Special case for gadgets...
++	if (m_nWeaponId < m_nNumWeapons)
++	{
++		m_nLastAmmoPerWeapon[m_nWeaponId] = m_nAmmoId;
++	}
+ 
++	// Special case for gadgets...
+ 	if (m_pAmmo->eType == GADGET && IsOutOfAmmo(m_nWeaponId))
+ 	{
+         bPlayDeselectAni = LTFALSE;
+@@ -3455,9 +3485,28 @@ void CWeaponModel::DoWeaponChange(uint8 nWeaponId)
+ 	if (pStats->HaveWeapon(nWeaponId))
+ 	{
+ 		int nAmmoId = WMGR_INVALID_ID;
+-		if (GetBestAvailableAmmoType(nWeaponId, nAmmoId) && (nAmmoId != WMGR_INVALID_ID))
++		// Use the ammo that this weapon was last used with, while there is some left
++		if (nWeaponId < m_nNumWeapons)
++		{
++			nAmmoId = m_nLastAmmoPerWeapon[nWeaponId];
++			if (nAmmoId != WMGR_INVALID_ID && pStats->GetAmmoCount(nAmmoId) == 0)
++			{
++				nAmmoId = WMGR_INVALID_ID;
++			}
++		}
++		if (nAmmoId == WMGR_INVALID_ID)
++		{
++			// Otherwise the standard ammo, and not the special types
++			GetFirstAvailableAmmoType(nWeaponId, nAmmoId);
++		}
++		if (nAmmoId != WMGR_INVALID_ID)
+ 		{
+ 			g_pGameClientShell->ChangeWeapon(nWeaponId, nAmmoId, pStats->GetAmmoCount(nAmmoId));
++			// Remember this ammo
++			if (m_nWeaponId < m_nNumWeapons)
++			{
++				m_nLastAmmoPerWeapon[m_nWeaponId] = m_nAmmoId;
++			}
+ 		}
+ 	}
+ }
+@@ -3504,6 +3553,11 @@ void CWeaponModel::AutoSelectWeapon()
+ 
+ 		m_nAmmoId	= nAmmoId;
+ 		m_pAmmo		= g_pWeaponMgr->GetAmmo(m_nAmmoId);
++		// Remember this ammo
++		if ( m_nWeaponId < m_nNumWeapons )
++		{
++			m_nLastAmmoPerWeapon[m_nWeaponId] = m_nAmmoId;
++		}
+ 
+ 		// Reload our clip...
+ 
+@@ -3785,6 +3839,12 @@ void CWeaponModel::ChangeAmmo(uint8 nNewAmmoId, LTBOOL bForce)
+ 		m_nAmmoId	= nNewAmmoId;
+ 		m_pAmmo		= g_pWeaponMgr->GetAmmo(m_nAmmoId);
+ 
++		// Remember this ammo
++		if (m_nWeaponId < m_nNumWeapons)
++		{
++			m_nLastAmmoPerWeapon[m_nWeaponId] = m_nAmmoId;
++		}
++
+ 		// Make sure we reset the anis...
+ 
+ 		InitAnimations(LTTRUE);
+diff --git a/NOLF/ClientShellDLL/WeaponModel.h b/NOLF/ClientShellDLL/WeaponModel.h
+index c80982b..ae7c1c9 100644
+--- a/NOLF/ClientShellDLL/WeaponModel.h
++++ b/NOLF/ClientShellDLL/WeaponModel.h
+@@ -227,6 +227,11 @@ class CWeaponModel
+ 		WEAPON*		m_pWeapon;
+ 		AMMO*		m_pAmmo;
+ 
++		// Remember which weapon used which ammo last (will be cleared when restarting the game,
++		//     but I don't want to break the savegame format)
++		int			m_nNumWeapons; // total number of weapons available in the game (not just the ones the player has)
++		uint8*		m_nLastAmmoPerWeapon;
++
+ 		LTVector	m_vFlashPos;
+ 		LTVector	m_vFlashOffset;
+ 		LTFLOAT		m_fFlashStartTime;	// When did flash start
+diff --git a/NOLF/ClientShellDLL/WinUtil.cpp b/NOLF/ClientShellDLL/WinUtil.cpp
+index 1fa03ee..93cc1db 100644
+--- a/NOLF/ClientShellDLL/WinUtil.cpp
++++ b/NOLF/ClientShellDLL/WinUtil.cpp
+@@ -97,7 +97,7 @@ BOOL CWinUtil::CreateDir (char* strPath)
+ 
+ BOOL CWinUtil::FileExist (char* strPath)
+ {
+-	OFSTRUCT ofs;
++	OFSTRUCT ofs = {};
+ 	HFILE hFile = OpenFile (strPath, &ofs, OF_EXIST);
+ 	if (hFile == HFILE_ERROR) return FALSE;
+ 
+diff --git a/NOLF/ClientShellDLL/client_physics.cpp b/NOLF/ClientShellDLL/client_physics.cpp
+index e58d249..d324c5f 100644
+--- a/NOLF/ClientShellDLL/client_physics.cpp
++++ b/NOLF/ClientShellDLL/client_physics.cpp
+@@ -45,7 +45,7 @@ void InitMovingObject(MovingObject *pObject, LTVector *pPos, LTVector *pVelocity
+ 	// Determine if we are in any containers (like liquid) that would
+ 	// affect physics...
+ 
+-    uint32 dwUserFlags;
++    uint32 dwUserFlags = 0;
+ 	HLOCALOBJ objList[1];
+     uint32 dwNum = g_pLTClient->GetPointContainers(&pObject->m_vPos, objList, 1);
+ 
+diff --git a/NOLF/ObjectDLL/AI.cpp b/NOLF/ObjectDLL/AI.cpp
+index 5840a8f..edcb27e 100644
+--- a/NOLF/ObjectDLL/AI.cpp
++++ b/NOLF/ObjectDLL/AI.cpp
+@@ -2048,7 +2048,7 @@ LTBOOL CAI::IsObjectPositionVisible(ObjectFilterFn ofn, PolyFilterFn pfn, const
+ 	vDirNorm.Norm();
+ 
+     LTFLOAT fNoFOVDistanceSqr = g_pAIButeMgr->GetSenses()->fNoFOVDistanceSqr;
+-    LTFLOAT fDp;
++    LTFLOAT fDp = 0.0f;
+ 
+ 	// Make sure it is in our FOV
+ 
+@@ -2154,7 +2154,7 @@ LTBOOL CAI::IsPositionVisible(ObjectFilterFn ofn, PolyFilterFn pfn, const LTVect
+ 	vDirNorm.Norm();
+ 
+     LTFLOAT fNoFOVDistanceSqr = g_pAIButeMgr->GetSenses()->fNoFOVDistanceSqr;
+-    LTFLOAT fDp;
++    LTFLOAT fDp = 0.0f;
+ 
+ 	// Make sure it is in our FOV
+ 
+diff --git a/NOLF/ObjectDLL/BodyState.cpp b/NOLF/ObjectDLL/BodyState.cpp
+index f9dc7e7..0d51a8d 100644
+--- a/NOLF/ObjectDLL/BodyState.cpp
++++ b/NOLF/ObjectDLL/BodyState.cpp
+@@ -1199,7 +1199,9 @@ void CBodyStateExplode::Update()
+ {
+ 	CBodyState::Update();
+ 
+-	if ( m_pBody && ((g_pLTServer->GetTime() - m_pBody->GetStarttime()) > g_BodyStateTimeout.GetFloat()) )
++	if ( !m_pBody ) return;
++
++	if ( (g_pLTServer->GetTime() - m_pBody->GetStarttime()) > g_BodyStateTimeout.GetFloat() )
+ 	{
+ 		g_pLTServer->SetModelAnimation(m_pBody->m_hObject, m_hAniStop);
+ 		g_pLTServer->SetModelLooping(m_pBody->m_hObject, LTFALSE);
+diff --git a/NOLF/ObjectDLL/CharacterMgr.cpp b/NOLF/ObjectDLL/CharacterMgr.cpp
+index e2a8675..df7f99a 100644
+--- a/NOLF/ObjectDLL/CharacterMgr.cpp
++++ b/NOLF/ObjectDLL/CharacterMgr.cpp
+@@ -157,7 +157,7 @@ void CCharacterMgr::PostStartWorld(uint8 nLoadGameFlags)
+ 
+ 	if ( nLoadGameFlags == LOAD_RESTORE_GAME )
+ 	{
+-		if ( g_pMusicMgr && g_pMusicMgr->IsMoodLocked() )
++		if ( g_pMusicMgr )
+ 		{
+ 			g_pMusicMgr->RestoreMusicIntensity();
+ 		}
+diff --git a/NOLF/ObjectDLL/Destructible.cpp b/NOLF/ObjectDLL/Destructible.cpp
+index 6c0a505..a382704 100644
+--- a/NOLF/ObjectDLL/Destructible.cpp
++++ b/NOLF/ObjectDLL/Destructible.cpp
+@@ -1300,7 +1300,7 @@ void CDestructible::ProcessPlayerDeath(HOBJECT hDamager)
+ 		}
+ 
+ 		uint8 nLivesLeft = 255;
+-		if (g_pGameServerShell->GetGameType() == COOPERATIVE_ASSAULT && g_NetUseSpawnLimit.GetFloat() > 0.0f)
++		if (g_pGameServerShell && g_pGameServerShell->GetGameType() == COOPERATIVE_ASSAULT && g_NetUseSpawnLimit.GetFloat() > 0.0f)
+ 		{
+ 			nLivesLeft = (uint8)g_NetSpawnLimit.GetFloat() - (uint8)pVictim->GetRespawnCount();
+ 		}
+@@ -1463,7 +1463,9 @@ LTBOOL CDestructible::AddGear(uint8 nGearId)
+ 				{
+ 					GEAR* pGear = g_pWeaponMgr->GetGear(nGearId);
+ 
+-					if (pGear && pGear->bExclusive)
++					if (!pGear) return LTFALSE;
++
++					if (pGear->bExclusive)
+ 					{
+                         m_bGearOwned[nGearId] = LTTRUE;
+ 					}
+diff --git a/NOLF/ObjectDLL/Door.cpp b/NOLF/ObjectDLL/Door.cpp
+index cefb14b..7b0364b 100644
+--- a/NOLF/ObjectDLL/Door.cpp
++++ b/NOLF/ObjectDLL/Door.cpp
+@@ -96,7 +96,7 @@ LTFLOAT GetDoorWaveValue(LTFLOAT fSpeed, LTFLOAT fPercent, uint32 nWaveType)
+ {
+ 	if (nWaveType == DOORWAVE_LINEAR) return fSpeed;
+ 
+-    LTFLOAT fNewSpeed;
++    LTFLOAT fNewSpeed = 0.0f;
+     LTFLOAT f10Percent = fSpeed * 0.1f;
+ 
+ 	switch (nWaveType)
+diff --git a/NOLF/ObjectDLL/GameServerShell.cpp b/NOLF/ObjectDLL/GameServerShell.cpp
+index 99f5f80..75916cb 100644
+--- a/NOLF/ObjectDLL/GameServerShell.cpp
++++ b/NOLF/ObjectDLL/GameServerShell.cpp
+@@ -2535,7 +2535,7 @@ void CGameServerShell::UpdateTimeOfDay(LTFLOAT timeElapsed)
+     unsigned char newSunVec[3];
+ 	float testHours, t;
+ 	TimeRamp *pRamp, *pNextRamp;
+-    uint32 i, iCurRamp;
++    uint32 i, iCurRamp = 0;
+ 
+ 
+ 	LTVector day, night, theColor;
+diff --git a/NOLF/ObjectDLL/KeyFramer.cpp b/NOLF/ObjectDLL/KeyFramer.cpp
+index 1b89cd0..bcfe1d5 100644
+--- a/NOLF/ObjectDLL/KeyFramer.cpp
++++ b/NOLF/ObjectDLL/KeyFramer.cpp
+@@ -40,7 +40,7 @@ LTFLOAT GetKFWaveValue(LTFLOAT fSpeed, LTFLOAT fPercent, KFWaveType eWaveType)
+ {
+ 	if (eWaveType == KFWAVE_LINEAR) return fSpeed;
+ 
+-	LTFLOAT fNewSpeed;
++	LTFLOAT fNewSpeed = 0.0f;
+ 	LTFLOAT f10Percent = fSpeed * 0.1f;
+ 
+ 	switch (eWaveType)
+diff --git a/NOLF/ObjectDLL/MusicMgr.cpp b/NOLF/ObjectDLL/MusicMgr.cpp
+index 0ac9dc0..a4fa994 100644
+--- a/NOLF/ObjectDLL/MusicMgr.cpp
++++ b/NOLF/ObjectDLL/MusicMgr.cpp
+@@ -224,7 +224,7 @@ void CMusicMgr::Update()
+ 
+ 	for ( int32 iMood = kNumMoods-1 ; iMood >= 0 ; --iMood )
+ 	{
+-		if ( !bChoseMood && (m_afMoods[iMood] != 0.0f || (iMood == eMoodNone)) )
++		if ( !bChoseMood && m_acMoods[iMood] > 0 && (m_afMoods[iMood] != 0.0f || (iMood == eMoodNone)) )
+ 		{
+ 			if ( m_eLastMood == iMood )
+ 			{
+@@ -237,6 +237,17 @@ void CMusicMgr::Update()
+ #endif
+ 				char szMusic[128];
+ 				uint32 iLevel = GetRandom(0, m_acMoods[iMood]-1);
++
++				// A loaded game keeps the music it was saved with, if that fits the mood
++				if ( m_bRestoreMusicIntensity )
++				{
++					for ( uint32 i = 0 ; i < m_acMoods[iMood] ; ++i )
++					{
++						if ( m_aanMoods[iMood][i] == m_iRestoreMusicIntensity ) iLevel = i;
++					}
++					m_bRestoreMusicIntensity = LTFALSE;
++				}
++
+ 				sprintf(szMusic, "MUSIC I %d measure", m_aanMoods[iMood][iLevel]);
+ //				g_pLTServer->CPrint(szMusic);
+ 
+diff --git a/NOLF/ObjectDLL/PlayerObj.cpp b/NOLF/ObjectDLL/PlayerObj.cpp
+index 0ceac6d..f0112ed 100644
+--- a/NOLF/ObjectDLL/PlayerObj.cpp
++++ b/NOLF/ObjectDLL/PlayerObj.cpp
+@@ -929,6 +929,9 @@ LTBOOL CPlayerObj::HandleMissionFailedMessage(char* pMsg)
+     g_pLTServer->WriteToMessageFloat(hMessage, (LTFLOAT)dwTextId);
+     g_pLTServer->EndMessage2(hMessage, MESSAGE_GUARANTEED | MESSAGE_NAGGLE);
+ 
++	// The world keeps running behind that screen, and dying there replaced its text
++	m_damage.SetCanDamage(LTFALSE);
++
+     return LTTRUE;
+ }
+ 
+diff --git a/NOLF/ObjectDLL/RotatingWorldModel.cpp b/NOLF/ObjectDLL/RotatingWorldModel.cpp
+index 9767f5d..50a4f74 100644
+--- a/NOLF/ObjectDLL/RotatingWorldModel.cpp
++++ b/NOLF/ObjectDLL/RotatingWorldModel.cpp
+@@ -726,7 +726,7 @@ void RotatingWorldModel::UpdateNormalRotation()
+ 
+ 	if (m_nLightAnims)
+ 	{
+-        LTFLOAT fPercent, fTemp, fTemp2;
++        LTFLOAT fPercent = 0.0f, fTemp, fTemp2;
+         uint32 nTemp;
+ 
+ 		fTemp = 0.0f;
+diff --git a/NOLF/Shared/BareList.cpp b/NOLF/Shared/BareList.cpp
+index d9b17c4..7e16c7d 100644
+--- a/NOLF/Shared/BareList.cpp
++++ b/NOLF/Shared/BareList.cpp
+@@ -32,7 +32,7 @@ void CBareList::InsertLast(CBareListItem* pItem) {
+ };
+ 
+ void CBareList::InsertAfter(CBareListItem* pBeforeItem, CBareListItem* pNewItem) {
+-  if (pBeforeItem == 0) InsertFirst(pNewItem); // Insert at start of list if pBeforeItem is 0
++  if (pBeforeItem == 0) { InsertFirst(pNewItem); return; } // Insert at start of list if pBeforeItem is 0
+   if (pBeforeItem->m_pNext != 0) pBeforeItem->m_pNext->m_pPrev = pNewItem;
+   else m_pLast = pNewItem;
+   pNewItem->m_pPrev = pBeforeItem;
+@@ -42,7 +42,7 @@ void CBareList::InsertAfter(CBareListItem* pBeforeItem, CBareListItem* pNewItem)
+ };
+ 
+ void CBareList::InsertBefore(CBareListItem* pAfterItem, CBareListItem* pNewItem) {
+-  if (pAfterItem == 0) InsertLast(pNewItem); // Insert at end of list if pAfterItem is 0
++  if (pAfterItem == 0) { InsertLast(pNewItem); return; } // Insert at end of list if pAfterItem is 0
+   if (pAfterItem->m_pPrev != 0) pAfterItem->m_pPrev->m_pNext = pNewItem;
+   else m_pFirst = pNewItem;
+   pNewItem->m_pNext= pAfterItem;

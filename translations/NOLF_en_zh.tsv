@@ -186,7 +186,7 @@ id	language	english	chinese
 184	1033	Toggle inversion of the mouse.	切换是否反转鼠标
 185	1033	Toggle use of mouse to look.	切换是否使用鼠标观察
 186	1033	Set sensitivity of the mouse.	设置鼠标灵敏度
-187	1033	Sets how much the mouse movement is smoothed.	调整鼠标滚轮的响应速度
+187	1033	Sets how much the mouse movement is smoothed.	调整鼠标移动的平滑程度
 188	1033	Set the action assigned to this button.	设置分配给此按钮的操作
 189	1033	Set the normal turning speed for keyboard controls.	设置键盘控制的普通转向速度
 190	1033	Set the fast turn speed for keyboard controls.	设置键盘控制的快速转向速度
@@ -438,7 +438,7 @@ id	language	english	chinese
 436	1033	Auto-center	自动居中
 437	1033	Invert y axis	反转Y轴
 438	1033	Mouse sensitivity	鼠标灵敏度
-439	1033	Mouse smoothing	鼠标滚轮平滑
+439	1033	Mouse smoothing	鼠标平滑
 440	1033	Left button	左键
 441	1033	Middle button	中键
 442	1033	Right button	右键
@@ -5491,7 +5491,7 @@ id	language	english	chinese
 20571	1033		过场动画宽高比
 20572	1033		快速切换
 20573	1033		游戏过程中在屏幕左下角显示当前帧率
-20574	1033		将帧率锁定为60 FPS，以防止计时错误
+20574	1033		按显示器刷新率锁定帧率，以防止计时错误
 20575	1033		重新启用旧版鼠标观察代码，在某些系统上可能存在问题
 20576	1033		使用更多黑边隐藏过场动画中的画面瑕疵！
 20577	1033		立即切换武器
@@ -5604,3 +5604,6 @@ id	language	english	chinese
 30104	1033		ToggleZoom
 30105	1033		Intel HD Graphics修复
 30106	1033		修复画面特效缺失问题，同时修复在水下出现黑屏的错误
+30107	1033		主题
+30108	1033		正在播放：%1!s!
+30109	1033		点唱机

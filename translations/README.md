@@ -26,6 +26,10 @@ id	language	english	chinese
 
 重新运行构建脚本，见[重建指南](../docs/REBUILD.md)。
 
+## 点唱机
+
+`JUKEBOX.TXT` 是点唱机的主题和曲名，UTF-8 不带 BOM，CRLF 换行。只翻译引号里显示用的名称，不要改文件名。
+
 ## 关于 `english` 列
 
 该列是从游戏 `CRES` 资源中导出的**游戏原文**，版权属于原作者与发行方，收录于此仅为对照翻译之用。中文译文（`chinese` 列）为本项目的翻译成果。

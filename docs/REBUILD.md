@@ -26,11 +26,11 @@
    python tools\build.py --modernizer <源码文件夹> --runtime <发布包文件夹>
    ```
 
-   结果在 `dist` 里，复制到游戏根目录就能用。加上 `--install C:\Games\NOLF` 会直接复制过去；只改了译文时加 `--skip-client` 可以跳过客户端编译。
+   结果在 `dist` 里，复制到游戏根目录就能用。加上 `--install C:\Games\NOLF` 会直接复制过去；只改了译文时加 `--skip-client` 可以跳过编译。
 
 ## 修改译文
 
-编辑 `translations/NOLF_en_zh.tsv` 后重新构建，格式见 [translations/README.md](../translations/README.md)。
+编辑 `translations/NOLF_en_zh.tsv` 后重新构建，点唱机的曲名在 `translations/JUKEBOX.TXT` 里。格式见 [translations/README.md](../translations/README.md)。
 
 如果用到了字体里没有的字，需要重新生成字体。先下载 `NotoSansSC-VF.ttf`、`NotoSerifSC-VF.ttf` 和 `ZCOOLQingKeHuangYou-Regular.ttf`，放在同一个文件夹里：
 
@@ -39,7 +39,7 @@ pip install fonttools
 python tools\build_fonts.py <上游字体文件夹> assets\fonts
 ```
 
-## 修改客户端
+## 修改游戏代码
 
 在打过补丁的源码里修改，然后重新导出：
 
@@ -48,4 +48,4 @@ git add -N .
 git diff --binary --output=<本仓库>\patches\modernizer.patch
 ```
 
-导出前确认源码文件夹里没有多余的新文件。
+导出前确认源码文件夹里没有多余的新文件。编译 `ObjectDLL` 时会重新生成 `AnimationLex.cpp`、`AnimationLexSymbols.h` 和 `AnimationParse.cpp`，导出前用 `git checkout` 还原它们。

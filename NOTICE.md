@@ -21,6 +21,14 @@
 
 ## 上游项目
 
-Modernizer 客户端 DLL 的补丁基于 [haekb/nolf1-modernizer](https://github.com/haekb/nolf1-modernizer) commit `0fbeba9`，其许可条款以上游仓库为准。
+Modernizer 游戏代码的补丁基于 [haekb/nolf1-modernizer](https://github.com/haekb/nolf1-modernizer) commit `0fbeba9`，其许可条款以上游仓库为准。
+
+补丁里的部分修复参考了以下项目：
+
+- [DanielGibson/nolf1-modernizer](https://github.com/DanielGibson/nolf1-modernizer)：弹药记忆、关闭弹出文字、瞄准镜黑边
+- [StenApp/nolf1-modernizer](https://github.com/StenApp/nolf1-modernizer)：空指针、未初始化变量和数组越界
+- [nolffan/nolfsrc](https://github.com/nolffan/nolfsrc)：音乐停止后无法重新播放的原因
+
+`translations/JUKEBOX.TXT` 译自 Modernizer 源码中的 `Jukebox.txt`。
 
 构建出的安装包还会包含 Modernizer、dinputto8 和 SDL2 的文件，说明见 [licenses/THIRD-PARTY.txt](licenses/THIRD-PARTY.txt)。

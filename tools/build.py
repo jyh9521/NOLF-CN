@@ -43,14 +43,14 @@ def run(command: str, folder: Path) -> None:
         raise RuntimeError(f"command failed: {command}")
 
 
-def build_client(tree: Path, toolset: str) -> Path:
+def build_game(tree: Path, toolset: str) -> None:
     for project, config in ((r"LT2\lithshared\butemgr\ButeMgr", "Release"),
                             (r"LT2\lithshared\cryptmgr\cryptmgr", "Release"),
                             (r"LT2\lithshared\mfcstub\MFCStub60", "Release"),
-                            (r"NOLF\ClientShellDLL\ClientShellDLL", "Final Release")):
+                            (r"NOLF\ClientShellDLL\ClientShellDLL", "Final Release"),
+                            (r"NOLF\ObjectDLL\Object", "Final Release")):
         run(f'msbuild "{tree}\\{project}.vcxproj" "/p:Configuration={config}" /p:Platform=Win32 '
             f'/p:PlatformToolset={toolset} "/p:SolutionDir={tree}\\NOLF\\\\" /m /nologo /v:q /clp:ErrorsOnly', tree)
-    return tree / "NOLF/ClientShellDLL/Final_Release/CShell.dll"
 
 
 def main() -> int:
@@ -60,15 +60,14 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
     parser.add_argument("--install", type=Path, help="game folder to copy the package to")
     parser.add_argument("--toolset", default="v143")
-    parser.add_argument("--skip-client", action="store_true", help="use the client DLL that is already built")
+    parser.add_argument("--skip-client", action="store_true", help="use the game DLLs that are already built")
     args = parser.parse_args()
     tree, runtime, output = args.modernizer.resolve(), args.runtime.resolve(), args.output.resolve()
     package = output / "NOLF_CN"
     package.mkdir(parents=True, exist_ok=True)
 
-    client = tree / "NOLF/ClientShellDLL/Final_Release/CShell.dll"
     if not args.skip_client:
-        client = build_client(tree, args.toolset)
+        build_game(tree, args.toolset)
 
     modernizer = runtime / "Custom/MODERNIZER.REZ"
     with tempfile.TemporaryDirectory() as temp:
@@ -78,7 +77,10 @@ def main() -> int:
         fonts.mkdir(parents=True)
         for font in (ROOT / "assets/fonts").glob("*.TTF"):
             shutil.copyfile(font, fonts / font.name)
-        shutil.copyfile(client, content / "CSHELL.DLL")
+        shutil.copyfile(tree / "NOLF/ClientShellDLL/Final_Release/CShell.dll", content / "CSHELL.DLL")
+        shutil.copyfile(tree / "NOLF/ObjectDLL/Final_Release/Object.lto", content / "OBJECT.LTO")
+        (content / "ATTRIBUTES").mkdir()
+        shutil.copyfile(ROOT / "translations/JUKEBOX.TXT", content / "ATTRIBUTES/JUKEBOX.TXT")
         if rez.extract(modernizer, "CRES.DLL", work) != 1:
             raise RuntimeError(f"CRES.DLL not found in {modernizer}")
         subprocess.run([sys.executable, ROOT / "tools/cres_strings.py", "import", work / "CRES.DLL",
