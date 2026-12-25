@@ -58,7 +58,7 @@ def build_game(tree: Path, toolset: str) -> None:
             f'/p:PlatformToolset={toolset} "/p:SolutionDir={tree}\\NOLF\\\\" /m /nologo /v:q /clp:ErrorsOnly', tree)
 
 
-def make_images(game: Path, modernizer: Path, folder: Path) -> list[Path]:
+def make_images(game: Path, modernizer: Path, folder: Path, model: Path) -> list[Path]:
     """Redraw the images with text; returns the standard set and, with the texture pack, its own set."""
     source = [ROOT / "tools/images.py", ROOT / "translations/images.txt", *(ROOT / "assets/image-fonts").glob("*.ttf")]
     newest = max(path.stat().st_mtime for path in source)
@@ -70,7 +70,7 @@ def make_images(game: Path, modernizer: Path, folder: Path) -> list[Path]:
         output, done = folder / name, folder / f"{name}.done"
         if not done.exists() or done.stat().st_mtime < newest:
             shutil.rmtree(output, ignore_errors=True)
-            subprocess.run([sys.executable, ROOT / "tools/images.py", "--game", game, "--output", output, *options], check=True)
+            subprocess.run([sys.executable, ROOT / "tools/images.py", "--game", game, "--output", output, "--model", model, *options], check=True)
             done.touch()
         sets.append(output)
     return sets
@@ -83,6 +83,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
     parser.add_argument("--game", type=Path, required=True)
     parser.add_argument("--images", type=Path, default=ROOT / "build/images")
+    parser.add_argument("--model", type=Path, default=ROOT / "build/models/lama_fp32.onnx", help="LaMa model used to redraw part of the images")
     parser.add_argument("--install", action="store_true", help="copy the package to the game folder")
     parser.add_argument("--toolset", default="v143")
     parser.add_argument("--skip-client", action="store_true", help="use the game DLLs that are already built")
@@ -93,7 +94,7 @@ def main() -> int:
 
     if not (args.game / "NOLF.REZ").exists():
         raise RuntimeError(f"{args.game} is not a NOLF folder")
-    images = make_images(args.game.resolve(), runtime / "Custom/MODERNIZER.REZ", args.images.resolve())
+    images = make_images(args.game.resolve(), runtime / "Custom/MODERNIZER.REZ", args.images.resolve(), args.model.resolve())
 
     if not args.skip_client:
         build_game(tree, args.toolset)

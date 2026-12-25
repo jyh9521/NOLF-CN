@@ -39,6 +39,8 @@
 python tools\images.py --game C:\Games\NOLF --hd --only ESIGN001 --output build\test
 ```
 
+一部分图片的底图用 LaMa 修复模型补全。构建前把 `lama_fp32.onnx`（约 208 MB，Hugging Face 上的 `Carve/LaMa-ONNX`，Apache-2.0 许可）放到 `build\models` 里，或者用 `--model` 指定它的位置。模型文件不放进仓库。
+
 如果用到了字体里没有的字，需要重新生成字体。先下载 `NotoSansSC-VF.ttf`、`NotoSerifSC-VF.ttf` 和 `ZCOOLQingKeHuangYou-Regular.ttf`，放在同一个文件夹里：
 
 ```powershell

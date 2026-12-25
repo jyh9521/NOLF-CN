@@ -292,6 +292,19 @@ def letter_mask(patch: np.ndarray, box: np.ndarray, zone: np.ndarray, blocked: n
         gap = np.min(inks, 0)
         mask, distance = gap < reach, np.where(gap < reach, 255 - gap, 0)
         limit, noise = 1.0, 20.0
+        if "halo" in style or ("net" in style and "sharp" not in style):  # the thin and soft parts: what lies between the surface and the ink, next to solid ink
+            level, far = (float(value) for value in (style.get("halo") or "0.3,0.25").split(","))
+            wide = cv2.dilate(mask.astype(np.uint8), k, iterations=max(1, int(height * far))).astype(bool)
+            calm = zone & ~wide & ~blocked
+            calm = calm if calm.sum() > 50 else ~cv2.dilate(mask.astype(np.uint8), k, iterations=2).astype(bool)
+            mean = patch[calm].mean(0)
+            # Measured along the direction that tells ink from the changes the surface has anyway
+            inverse = np.linalg.inv(np.cov((patch[calm] - mean).T) + 36 * np.eye(3))
+            best = np.zeros(mask.shape, np.float32)
+            for value in style["ink"].split(","):
+                towards = inverse @ (np.float32(colour(value)) - mean)
+                best = np.maximum(best, (patch - mean) @ towards / float((np.float32(colour(value)) - mean) @ towards))
+            mask |= wide & (best > level)
     if "all" in style:
         mask &= zone
     else:  # frames, pictures and other things that reach into the box stay
@@ -499,6 +512,69 @@ def rebuild(patch: np.ndarray, mask: np.ndarray, blocked: np.ndarray, height: fl
     return np.clip(result, 0, 255)
 
 
+# --- filling with the inpainting model --------------------------------------------------------------
+
+MODEL: Path | None = None
+_net = None
+DEBUG: dict | None = None
+TILE = 512
+
+
+def model_tile(tile: np.ndarray, hole: np.ndarray) -> np.ndarray:
+    """Run LaMa on one 512 x 512 RGB tile."""
+    global _net
+    if _net is None:
+        if MODEL is None or not MODEL.is_file():
+            raise FileNotFoundError("some images need the LaMa model: pass --model lama_fp32.onnx")
+        _net = cv2.dnn.readNetFromONNX(str(MODEL))
+    tile = np.where(hole[..., None], 0, tile)  # this export does not hide the hole from the model itself
+    _net.setInput(np.ascontiguousarray(tile.transpose(2, 0, 1)[None], np.float32) / 255, "image")
+    _net.setInput(hole[None, None].astype(np.float32), "mask")
+    out = _net.forward()[0].transpose(1, 2, 0)
+    return out * 255 if out.max() <= 1.5 else out
+
+
+def inpaint(image: np.ndarray, hole: np.ndarray, scale: float | None = None) -> np.ndarray:
+    """Fill the hole. The model sees the picture in tiles, at a scale where the strokes are thin enough for it."""
+    h, w = hole.shape
+    if scale is None:
+        thick = 2 * float(cv2.distanceTransform(hole.astype(np.uint8), cv2.DIST_L2, 3).max())
+        scale = min(90 / max(thick, 1), max(1.0, TILE / max(h, w)))
+    size = (max(8, round(w * scale)), max(8, round(h * scale)))
+    big = cv2.resize(image, size, interpolation=cv2.INTER_CUBIC if scale > 1 else cv2.INTER_AREA) if scale != 1 else image
+    mask = cv2.resize(hole.astype(np.float32), size, interpolation=cv2.INTER_LINEAR) > 0.02 if scale != 1 else hole
+    bw, bh = size
+    pad_x, pad_y = max(0, TILE - bw), max(0, TILE - bh)
+    if pad_x or pad_y:  # the model sees the surface, not black, beyond the edge
+        big = cv2.copyMakeBorder(big, 0, pad_y, 0, pad_x, cv2.BORDER_REFLECT)
+        mask = cv2.copyMakeBorder(mask.astype(np.uint8), 0, pad_y, 0, pad_x, cv2.BORDER_REFLECT).astype(bool)
+    ph, pw = mask.shape
+    overlap = 128
+    step = TILE - overlap
+
+    def starts(length):
+        values = list(range(0, length - TILE + 1, step))
+        return values if values[-1] + TILE >= length else values + [length - TILE]
+
+    ramp = np.minimum(np.minimum(np.arange(TILE) + 1, TILE - np.arange(TILE)) / (overlap / 2), 1).astype(np.float32)
+    window = np.outer(ramp, ramp)
+    total, share = np.zeros((ph, pw, 3), np.float32), np.zeros((ph, pw), np.float32)
+    for y in starts(ph):
+        for x in starts(pw):
+            part = mask[y:y + TILE, x:x + TILE]
+            if not part.any():
+                continue
+            out = model_tile(np.clip(big[y:y + TILE, x:x + TILE], 0, 255), part)
+            total[y:y + TILE, x:x + TILE] += out * window[..., None]
+            share[y:y + TILE, x:x + TILE] += window
+    filled = np.where(share[..., None] > 0, total / np.maximum(share, 1e-6)[..., None], big)[:bh, :bw]
+    if scale != 1:
+        filled = cv2.resize(filled, (w, h), interpolation=cv2.INTER_AREA if scale > 1 else cv2.INTER_CUBIC)
+    soft = cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 0.7)
+    soft = np.maximum(soft, hole)[..., None]
+    return np.clip(image * (1 - soft) + filled * soft, 0, 255)
+
+
 # --- drawing the Chinese ----------------------------------------------------------------------------
 
 def colour(text: str) -> tuple[int, int, int]:
@@ -599,7 +675,27 @@ def text_shape(region: dict, patch: Patch, detail: int) -> np.ndarray:
     return result
 
 
-def draw_text(region: dict, patch: Patch, below: np.ndarray, ink: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def measure(old: np.ndarray, below: np.ndarray, ink: np.ndarray, mask: np.ndarray):
+    """How the original letters lie on the surface: softness of their edges, opacity, and the wear inside them."""
+    towards = ink - below
+    cover = np.clip(((old - below) * towards).sum(-1) / np.maximum((towards ** 2).sum(-1), 900), 0, 1.3) * mask
+    core = cover > 0.5
+    if core.sum() < 20:
+        return None
+    k = np.ones((3, 3), np.uint8)
+    edge = core & ~cv2.erode(core.astype(np.uint8), k).astype(bool)
+    sigma = float(((cover > 0.2) & (cover < 0.8)).sum() / max(edge.sum(), 1) / 1.68)
+    inner = cv2.erode(core.astype(np.uint8), k, iterations=max(1, int(round(sigma)))).astype(bool)
+    if inner.sum() < 20:
+        return sigma, float(np.percentile(cover[core], 90)), None
+    level = float(np.median(cover[inner]))
+    _, labels = cv2.distanceTransformWithLabels((~inner).astype(np.uint8), cv2.DIST_L2, 3, labelType=cv2.DIST_LABEL_PIXEL)
+    values = np.zeros(labels.max() + 1, np.float32)
+    values[labels[inner]] = cover[inner] / level
+    return sigma, level, values[labels]
+
+
+def draw_text(region: dict, patch: Patch, below: np.ndarray, ink: np.ndarray, like=None) -> tuple[np.ndarray, np.ndarray]:
     """Return the patch with the text on it and the coverage of everything drawn."""
     style = region["style"]
     detail = 4 if patch.h < 160 else 2
@@ -628,6 +724,8 @@ def draw_text(region: dict, patch: Patch, below: np.ndarray, ink: np.ndarray) ->
         return np.clip(radius - far + 0.5, 0, 1).astype(np.float32)
 
     soft = float(style["soft"]) * glyph if "soft" in style else min(0.9, 0.012 * glyph)
+    if like and "soft" not in style:
+        soft = max(soft, min(like[0], 0.03 * glyph + 0.3))
     if "glow" in style:
         value = np.float32(colour(style["glow"]))
         wide = shrink(grow(shape, 0.05), glyph * 0.16)
@@ -659,10 +757,22 @@ def draw_text(region: dict, patch: Patch, below: np.ndarray, ink: np.ndarray) ->
         grain -= cv2.GaussianBlur(grain, (0, 0), max(1.5, glyph * 0.08))
         grain /= grain.std() + 1.5
         layer = layer * np.clip(1 - float(style["wear"]) * np.clip(np.abs(grain) - 0.6, 0, 2), 0, 1)
+    if like:  # opacity and wear of the original letters
+        layer = layer * min(max(like[1], 0.8), 1.0)
+        if like[2] is not None:
+            layer = layer * np.clip(1 + float(style["like"] or 1) * (like[2] - 1), 0, 1.25)
     if "c2" in style:  # vertical gradient from c to c2
         ramp = np.clip((np.arange(size[1]) - patch.pad) / patch.h, 0, 1)[:, None, None]
         ink = np.float32(colour(style["c"])) * (1 - ramp) + np.float32(colour(style["c2"])) * ramp
     put(layer * strength, ink)
+    if "strike" in style:  # a pen stroke through the word
+        ys, xs = np.nonzero(shape > 0.5)
+        if len(xs):
+            line = np.zeros_like(shape)
+            wide, middle = xs.max() - xs.min(), (ys.min() + ys.max()) // 2
+            cv2.line(line, (int(xs.min() - wide * 0.08), int(middle + wide * 0.03)), (int(xs.max() + wide * 0.08), int(middle - wide * 0.03)),
+                     1.0, max(1, int(0.07 * glyph * detail)), cv2.LINE_AA)
+            put(shrink(line, soft), np.float32(colour(style["strike"])))
     if "hollow" in style:
         inner = np.clip(shape - (grow(1 - np.clip(shape, 0, 1), float(style["hollow"]))), 0, 1)
         layer = shrink(inner, soft)[..., None]
@@ -684,14 +794,17 @@ def redraw(image: np.ndarray, regions: list[dict], guide: list | None = None, cl
     boxes = []
     for region in regions:
         patch = Patch(region, width, height)
-        lines = max(1, region["text"].count("/") + 1)
+        lines = int(region["style"].get("lines", max(1, region["text"].count("/") + 1)))
         grow = float(region["style"].get("grow", 0.1)) * patch.h / max(1, lines * 0.8)
         zone = patch.zone(grow * 4 + 1, grow + 1)
         back = cv2.warpPerspective(zone.astype(np.float32), patch.matrix, (width, height), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
         boxes.append(back * ("keep" not in region["style"]))
         work.append((region, patch, zone, patch.h / lines))
     inks, places = [], []
-    borrow = find and any("hd" in region["style"] for region in regions)
+    hole = np.zeros((height, width), np.float32)
+    calm = np.zeros((height, width), bool)
+    holes: list = [None] * len(work)
+    borrow = find and any("hd" in region["style"] or "net" in region["style"] for region in regions)
     for index, (region, patch, zone, line) in enumerate(work):
         style = region["style"]
         others = np.zeros((height, width), np.float32)
@@ -731,12 +844,15 @@ def redraw(image: np.ndarray, regions: list[dict], guide: list | None = None, cl
         mask = cv2.dilate(whole.astype(np.uint8), kernel).astype(bool) & cv2.dilate(zone.astype(np.uint8), kernel).astype(bool) & ~frame
         if "solid" in style:
             mask = zone
+        holes[index] = mask
         if find:
             places.append([cv2.warpPerspective(part.astype(np.float32), patch.matrix, (width, height), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP) for part in (letters, mask)])
             if not borrow:
                 continue
         if guide:
             mask |= patch.cut(guide[index][1]) > 0.3
+            if "net" in style and clean is not None:  # exactly what was taken out of the large version
+                mask = patch.cut(guide[index][1]) > 0.2
             if "hd" in style:  # too little is left of the small surface: take the repaired one of the larger version
                 rgb = np.clip(patch.replace(rgb, patch.cut(clean), mask), 0, 255)
                 continue
@@ -777,17 +893,42 @@ def redraw(image: np.ndarray, regions: list[dict], guide: list | None = None, cl
         elif "fill" in style:  # light on black: nothing is behind it
             mask = zone
             filled = np.broadcast_to(np.float32(colour(style["bg"])), current.shape)
+        elif "net" in style:  # left to the inpainting model, for all texts of the image at once
+            part = cv2.warpPerspective(mask.astype(np.float32), patch.matrix, (width, height), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+            hole = np.maximum(hole, part)
+            if "plain" in style:  # a calm surface among other print: carried in from the edge instead
+                calm |= part > 0.3
+            continue
         else:
             filled = rebuild(current, mask, outside & ~mask, line, rough)
         rgb = np.clip(patch.replace(rgb, filled, mask), 0, 255)
+    if hole.any():
+        wide = hole > 0.3
+        if clean is None:
+            if (wide & ~calm).any():
+                rgb = inpaint(rgb, wide & ~calm)
+            if calm.any():
+                flat = cv2.inpaint(np.clip(rgb, 0, 255).astype(np.uint8), calm.astype(np.uint8), 5, cv2.INPAINT_TELEA)
+                rgb = np.where(calm[..., None], flat.astype(np.float32), rgb)
+        else:  # the small version: what the model made for the large one, brought to the colours around the hole
+            k = np.ones((3, 3), np.uint8)
+            ring = cv2.dilate(wide.astype(np.uint8), k, iterations=3).astype(bool) & ~wide
+            fill = clean + np.clip(smooth(rgb - clean, ring, 2.0), -40, 40)
+            share = cv2.GaussianBlur(cv2.dilate(wide.astype(np.uint8), k).astype(np.float32), (0, 0), 0.7)[..., None]
+            rgb = np.clip(rgb * (1 - share) + fill * share, 0, 255)
+        if DEBUG is not None:
+            DEBUG.update(hole=hole > 0.3)
     if find:
         return places, rgb
     alpha = image[..., 3].copy()
-    for (region, patch, _, _), ink in zip(work, inks):
+    for number, ((region, patch, _, _), ink) in enumerate(zip(work, inks)):
         if not region["text"].strip():
             continue
         below = patch.cut(rgb)
-        drawn, covered = draw_text(region, patch, below, ink)
+        like = None
+        if "like" in region["style"] and "o" not in region["style"] and holes[number] is not None:
+            like = measure(patch.cut(source), below, ink, holes[number])
+        drawn, covered = draw_text(region, patch, below, ink, like)
         rgb = np.clip(patch.paste(rgb, drawn - below), 0, 255)
         if "alpha" in region["style"]:
             alpha = np.maximum(alpha, patch.paste(np.zeros_like(alpha), covered * 255))
@@ -838,6 +979,11 @@ def make(name: str, regions: list[dict], place: tuple[Path, int, int], hd: bool,
     return name
 
 
+def use_model(path: Path) -> None:
+    global MODEL
+    MODEL = path
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--game", type=Path, required=True)
@@ -847,6 +993,7 @@ def main() -> int:
     parser.add_argument("--recipe", type=Path, default=ROOT / "translations/images.txt")
     parser.add_argument("--only", help="part of the image names to make")
     parser.add_argument("--jobs", type=int, default=6)
+    parser.add_argument("--model", type=Path, default=ROOT / "build/models/lama_fp32.onnx", help="LaMa model for the texts with the net style")
     args = parser.parse_args()
     files = sources(args.game, args.hd, args.also)
     packs = all((args.game / "Custom" / name).is_file() for name in HD)
@@ -858,7 +1005,7 @@ def main() -> int:
             continue
         (jobs if name in files else missing).append((name, regions))
     failed = 0
-    with ProcessPoolExecutor(args.jobs) as pool:
+    with ProcessPoolExecutor(args.jobs, initializer=use_model, initargs=(args.model,)) as pool:
         running = [(name, pool.submit(make, name, regions, files[name], args.hd, args.output, None if name.endswith(".PCX") else larger.get(name))) for name, regions in jobs]
         for name, job in running:
             try:
