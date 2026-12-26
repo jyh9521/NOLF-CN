@@ -9,17 +9,16 @@
 *.pdb
 *.log
 build/
+dist/
 stage/
 __pycache__/
 *.pyc
-
-# 例外:项目自有的、可再分发的资源
-!assets/fonts/*.otf
 
 # 游戏本体文件与本地运行时
 *.fnt
 NOLF_CN/
 Custom/
+hd-pack/
 
 # 编辑器与系统文件
 .vs/

@@ -1,28 +1,12 @@
-# NCN01 字体
+# 游戏字体
 
-包含文件：`NOLFCN-Regular.otf`、`NOLFCN-Bold.otf`
+由 `tools/build_fonts.py` 从上游字体生成：固定字重，只保留 GB 2312、译文用字和拉丁字符，并改名。
 
-## 来源
+| 文件 | 内部名称 | 来源 | 版权声明 |
+| --- | --- | --- | --- |
+| `SANSBOLD.TTF` | NOLF CN Sans Bold | [Noto Sans SC](https://github.com/notofonts/noto-cjk) | © 2014-2021 Adobe，保留字体名称 “Source” |
+| `SANSBLACK.TTF` | NOLF CN Sans Black | Noto Sans SC | 同上 |
+| `SERIFBLACK.TTF` | NOLF CN Serif Black | [Noto Serif SC](https://github.com/notofonts/noto-cjk) | © 2017-2024 Adobe |
+| `TITLE.TTF` | NOLF CN Title | [ZCOOL QingKe HuangYou](https://github.com/googlefonts/zcool-qingke-huangyou) | © 2018 The ZCOOL QingKe HuangYou Project Authors |
 
-由 Adobe 出品的 **Source Han Sans SC（思源黑体简体中文）2.005** 改名而来，内部字体名已修改为 `NCN01`。
-
-## 为什么要改名
-
-SIL Open Font License 1.1 将 `Source` 定为**保留字体名称**（Reserved Font Name），第 3 条明确规定衍生版本不得沿用。改名是许可证的强制要求，而非随意更改。
-
-## 为什么将字体二进制纳入仓库
-
-改名后的字体文件无法从上游直接一键复现，而本仓库的设计目标是“只要有本仓库和一份正版游戏，就能完整重建整个项目”。OFL 第 2 条明确允许连同软件一起再分发，条件是附带版权声明和许可证全文 —— 见 [licenses/OFL.txt](../../licenses/OFL.txt)。
-
-## 游戏如何引用它
-
-字体名与字号均保存在 `CRES` 的字符串资源中，并非硬编码：
-
-| 字符串 ID | 含义 | 值 |
-| --- | --- | --- |
-| 1200–1203 | 字体名 | `NCN01` |
-| 1204 | 小号字高 | 16 |
-| 1206 | 中号字高 | 26 |
-| 1210 | 标题字高 | 14 |
-
-实际像素高度 = 该值 × `屏幕高 / 640` × `FontScale` cvar（默认 `1.25`）。
+全部采用 SIL Open Font License 1.1，全文见 [licenses/OFL.txt](../../licenses/OFL.txt)。
