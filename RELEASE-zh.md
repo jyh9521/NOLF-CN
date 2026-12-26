@@ -36,7 +36,7 @@
 
 两种都需要[修复包](https://www.moddb.com/mods/no-one-lives-forever-esrgan-upscale-pack/addons/nolf-esrgan-upscale-pack-v4-fix-for-x2-and-x4)（`HD-TEX-FIX-V4.REZ`）。文件不全时启动器不会加载贴图包；两种都齐全时用 X4。
 
-图片里的中文有两版：标准版在 `NOLF_CN.REZ` 里，高清版在 `NOLF_CN_HD.REZ` 里。启用贴图包时会自动换成高清版，X4 和 X2 共用。不用贴图包的话可以删掉 `NOLF_CN_HD.REZ`。
+图片里的中文有两版。标准版在 `NOLF_CN.REZ` 里，随汉化包安装。高清版 `NOLF_CN_HD.REZ` 是单独的可选下载，只在使用贴图包时需要：把它和贴图包一起放进 `Custom` 文件夹。贴图包齐全并且有这个文件时，启动器会在最后加载它，X4 和 X2 共用。没有它也能用贴图包，只是图片里的中文是标准清晰度。
 
 ## 已知问题
 

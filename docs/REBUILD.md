@@ -27,7 +27,7 @@
    python tools\build.py --modernizer <源码文件夹> --runtime <发布包文件夹> --game C:\Games\NOLF
    ```
 
-   结果在 `dist` 里，复制到游戏根目录就能用。加上 `--install` 会直接复制过去；只改了译文时加 `--skip-client` 可以跳过编译。重绘图片要几分钟，结果存在 `build/images`，图片文字表、字体和工具没变时不会重做。
+   结果在 `dist` 里，复制到游戏根目录就能用；高清版图片单独放在 `dist-hd` 里，是可选的。加上 `--install` 会直接复制过去；只改了译文时加 `--skip-client` 可以跳过编译。重绘图片要几分钟，结果存在 `build/images`，图片文字表、字体和工具没变时不会重做。
 
 ## 修改译文
 

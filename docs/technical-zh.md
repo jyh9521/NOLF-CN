@@ -88,6 +88,6 @@ Modernizer 默认通过 SDL 读取鼠标。在测试机（Windows 11，配合 di
 
 ## 加载顺序
 
-后加载的 REZ 优先：原版 5 个 REZ、高清贴图、`MODERNIZER.REZ`、`NOLF_CN.REZ`、`NOLF_CN_HD.REZ`。最后一个只在启用了高清贴图时加载。
+后加载的 REZ 优先：原版 5 个 REZ、高清贴图、`MODERNIZER.REZ`、`NOLF_CN.REZ`、`NOLF_CN_HD.REZ`。最后一个是可选下载，放在 `Custom` 里，只在高清贴图齐全时加载。
 
 1.0 的排查记录在 [history/v1.0/pitfalls-zh.md](history/v1.0/pitfalls-zh.md)，其中关于 GDI 代理的内容已经不适用。

@@ -130,8 +130,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
         if (!Exists(root + name)) return Fail(std::wstring(L"缺少汉化文件 ") + name + L"，请重新安装。");
         rez += std::wstring(L" -rez ") + name;
     }
-    // The Chinese images for the texture pack replace the standard ones
-    if (hd && Exists(root + L"NOLF_CN\\NOLF_CN_HD.REZ")) rez += L" -rez NOLF_CN\\NOLF_CN_HD.REZ";
+    // The Chinese images for the texture pack are an optional download that goes next to the pack
+    if (hd && Exists(root + L"Custom\\NOLF_CN_HD.REZ")) rez += L" -rez Custom\\NOLF_CN_HD.REZ";
 
     const std::wstring engine = root + L"NOLF_CN\\lithtech.exe";
     std::wstring error;

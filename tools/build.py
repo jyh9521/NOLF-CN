@@ -131,6 +131,7 @@ def main() -> int:
     args = parser.parse_args()
     tree, runtime, output = args.modernizer.resolve(), args.runtime.resolve(), args.output.resolve()
     package = output / "NOLF_CN"
+    optional = output.with_name(output.name + "-hd") / "Custom"
     package.mkdir(parents=True, exist_ok=True)
 
     if not (args.game / "NOLF.REZ").exists():
@@ -158,9 +159,10 @@ def main() -> int:
                         ROOT / "translations/NOLF_en_zh.tsv", content / "CRES.DLL"], check=True)
         shutil.copytree(images[0], content, dirs_exist_ok=True)
         rez.create(content, package / "NOLF_CN.REZ")
-        (package / "NOLF_CN_HD.REZ").unlink(missing_ok=True)
+        (package / "NOLF_CN_HD.REZ").unlink(missing_ok=True)  # where it was before it became optional
         if len(images) > 1:
-            rez.create(images[1], package / "NOLF_CN_HD.REZ")
+            optional.mkdir(parents=True, exist_ok=True)
+            rez.create(images[1], optional / "NOLF_CN_HD.REZ")
 
         copy_icon(args.game / "lithtech.exe", work / "game.ico")
         run(f'rc /nologo /i "{work}" /fo "{work}\\launcher.res" launcher.rc && '
@@ -176,11 +178,16 @@ def main() -> int:
 
     if args.install:
         shutil.copytree(output, args.game, dirs_exist_ok=True)
+        (args.game / "NOLF_CN/NOLF_CN_HD.REZ").unlink(missing_ok=True)
+        if len(images) > 1:
+            shutil.copyfile(optional / "NOLF_CN_HD.REZ", args.game / "Custom/NOLF_CN_HD.REZ")
         (args.game / "无人永生中文版.exe").unlink(missing_ok=True)  # the name before 2.0 was released
         # The launcher makes a new copy of the engine on the next start
         (args.game / "NOLF_CN/lithtech.exe").unlink(missing_ok=True)
         print(f"installed to {args.game}")
     print(f"package: {output}")
+    if len(images) > 1:
+        print(f"optional images for the texture pack: {optional}")
     return 0
 
 
