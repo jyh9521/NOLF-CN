@@ -1037,6 +1037,33 @@ index 73998c7..948b62f 100644
  	if (!m_pEdit->Create(g_pLTClient, 1, NULL, pFont, 0, 256, NULL, m_szEdit))
  	{
  		debug_delete(m_pEdit);
+diff --git a/NOLF/ClientShellDLL/Credits.cpp b/NOLF/ClientShellDLL/Credits.cpp
+index 5317dc6..dffd6bf 100644
+--- a/NOLF/ClientShellDLL/Credits.cpp
++++ b/NOLF/ClientShellDLL/Credits.cpp
+@@ -15,6 +15,7 @@
+ // Includes...
+ 
+ #include "stdafx.h"
++#include "UICanvas.h"
+ #include "GameClientShell.h"
+ #include "Credits.h"
+ #include <stdio.h>
+@@ -325,13 +326,7 @@ void CCredit::Draw()
+ 		HLTCOLOR hColor = SETRGB(nFade,nFade,nFade);
+ 
+ 
+-		g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_MASK);
+-		g_pLTClient->SetOptimized2DColor(hColor);
+-		g_pLTClient->DrawSurfaceToSurface(g_pLTClient->GetScreenSurface(), m_hSurface, NULL, x+1, y+1);
+-		g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_ADD);
+-		g_pLTClient->DrawSurfaceToSurface(g_pLTClient->GetScreenSurface(), m_hSurface, NULL, x, y);
+-		g_pLTClient->SetOptimized2DColor(kWhite);
+-		g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_ALPHA);
++		UICanvas::DrawShadowedText(m_hSurface, NULL, x, y, hColor);
+ 
+ 	}
+ }
 diff --git a/NOLF/ClientShellDLL/DetourMgr.cpp b/NOLF/ClientShellDLL/DetourMgr.cpp
 index 614dbd4..9849bad 100644
 --- a/NOLF/ClientShellDLL/DetourMgr.cpp
@@ -3478,10 +3505,35 @@ index 4f0b7a6..3fa0487 100644
  		m_MsgBox.SetSelection(!bDefaultReturn);
  
 diff --git a/NOLF/ClientShellDLL/MessageMgr.cpp b/NOLF/ClientShellDLL/MessageMgr.cpp
-index 2354ea4..48edaa1 100644
+index 2354ea4..2d320b5 100644
 --- a/NOLF/ClientShellDLL/MessageMgr.cpp
 +++ b/NOLF/ClientShellDLL/MessageMgr.cpp
-@@ -639,7 +639,8 @@ void CInputLine::DelChar( void )
+@@ -13,6 +13,7 @@
+ //------------------------------------------------------------------------
+ 
+ #include "stdafx.h"
++#include "UICanvas.h"
+ #include "GameClientShell.h"
+ #include "MessageMgr.h"
+ #include "VKDefs.h"
+@@ -388,14 +389,8 @@ void CMessageMgr::Draw( void )
+ 
+ 			}
+ 
+-			g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_MASK);
+-			g_pLTClient->SetOptimized2DColor(hBackColor);
+-			g_pLTClient->DrawSurfaceToSurfaceTransparent(hScreen,pMsg->hForeText,LTNULL,x+pMsg->textOffset.x+1,y+pMsg->textOffset.y+1,LTNULL);
+-			g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_ADD);
+-			g_pLTClient->SetOptimized2DColor(hForeColor);
+-			g_pLTClient->DrawSurfaceToSurfaceTransparent(hScreen,pMsg->hForeText,LTNULL,x+pMsg->textOffset.x,y+pMsg->textOffset.y,LTNULL);
+-			g_pLTClient->SetOptimized2DColor(kWhite);
+-			g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_ALPHA);
++			// The text is white on black.  A transparent draw would put its colours on the screen twice
++			UICanvas::DrawShadowedText(pMsg->hForeText, LTNULL, x+pMsg->textOffset.x, y+pMsg->textOffset.y, hForeColor);
+ 
+ 		}
+ 
+@@ -639,7 +634,8 @@ void CInputLine::DelChar( void )
  {
  	if (m_nTextLen > 0)	// text in the Message?
  	{
@@ -3490,6 +3542,33 @@ index 2354ea4..48edaa1 100644
 +		while (--m_nTextLen > 0 && (m_zText[m_nTextLen] & 0xC0) == 0x80);
  		m_zText[m_nTextLen] = '\0';	// terminate the string
  	}
+ }
+diff --git a/NOLF/ClientShellDLL/MissionText.cpp b/NOLF/ClientShellDLL/MissionText.cpp
+index 9c37121..e9255c5 100644
+--- a/NOLF/ClientShellDLL/MissionText.cpp
++++ b/NOLF/ClientShellDLL/MissionText.cpp
+@@ -3,6 +3,7 @@
+ //////////////////////////////////////////////////////////////////////
+ 
+ #include "stdafx.h"
++#include "UICanvas.h"
+ #include "MissionText.h"
+ #include "InterfaceResMgr.h"
+ #include "LayoutMgr.h"
+@@ -137,13 +138,7 @@ void	CMissionText::Draw()
+ 	HLTCOLOR hColor = SETRGB(nFade,nFade,nFade);
+ 
+ 
+-	g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_MASK);
+-	g_pLTClient->SetOptimized2DColor(hColor);
+-	g_pLTClient->DrawSurfaceToSurface(g_pLTClient->GetScreenSurface(), m_hForeSurf, NULL, x+1, y+1);
+-	g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_ADD);
+-	g_pLTClient->DrawSurfaceToSurface(g_pLTClient->GetScreenSurface(), m_hForeSurf, NULL, x, y);
+-	g_pLTClient->SetOptimized2DColor(kWhite);
+-	g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_ALPHA);
++	UICanvas::DrawShadowedText(m_hForeSurf, NULL, x, y, hColor);
+ 
+     
  }
 diff --git a/NOLF/ClientShellDLL/Music.cpp b/NOLF/ClientShellDLL/Music.cpp
 index a394b83..1ded404 100644
@@ -3647,18 +3726,19 @@ index 09bd054..b1ffb3c 100644
  	bool m_bInit;
  };
 diff --git a/NOLF/ClientShellDLL/PlayerStats.cpp b/NOLF/ClientShellDLL/PlayerStats.cpp
-index 9a640ad..afd094f 100644
+index 9a640ad..820e206 100644
 --- a/NOLF/ClientShellDLL/PlayerStats.cpp
 +++ b/NOLF/ClientShellDLL/PlayerStats.cpp
-@@ -11,6 +11,7 @@
+@@ -11,6 +11,8 @@
  // ----------------------------------------------------------------------- //
  
  #include "stdafx.h"
++#include "UICanvas.h"
 +#include "InputNames.h"
  #include "PlayerStats.h"
  #include "WeaponMgr.h"
  #include <stdio.h>
-@@ -1440,6 +1441,9 @@ void CPlayerStats::DrawPlayerStats(HSURFACE hScreen, int nLeft, int nTop, int nR
+@@ -1440,6 +1442,9 @@ void CPlayerStats::DrawPlayerStats(HSURFACE hScreen, int nLeft, int nTop, int nR
  		{
  			if (g_pInterfaceMgr->GetSunglassMode() == SUN_NONE)
  				DrawScope(hScreen,nLeft,nTop,nRight,nBottom);
@@ -3668,7 +3748,7 @@ index 9a640ad..afd094f 100644
  		} break;
  
  	case OVM_SCUBA:
-@@ -2870,27 +2874,6 @@ void CPlayerStats::DrawScope(HSURFACE hScreen, int nLeft, int nTop, int nRight,
+@@ -2870,27 +2875,6 @@ void CPlayerStats::DrawScope(HSURFACE hScreen, int nLeft, int nTop, int nRight,
  	srect.bottom = 2;
  	srect.right = 2;
  
@@ -3696,7 +3776,7 @@ index 9a640ad..afd094f 100644
  	switch (nType)
  	{
  	case 0:
-@@ -3030,6 +3013,40 @@ void CPlayerStats::DrawScope(HSURFACE hScreen, int nLeft, int nTop, int nRight,
+@@ -3030,6 +3014,40 @@ void CPlayerStats::DrawScope(HSURFACE hScreen, int nLeft, int nTop, int nRight,
  
  }
  
@@ -3737,7 +3817,7 @@ index 9a640ad..afd094f 100644
  // ----------------------------------------------------------------------- //
  //
  //	ROUTINE:	CPlayerStats::DrawScuba()
-@@ -3052,7 +3069,7 @@ void CPlayerStats::DrawScuba(HSURFACE hScreen, int nLeft, int nTop, int nRight,
+@@ -3052,7 +3070,7 @@ void CPlayerStats::DrawScuba(HSURFACE hScreen, int nLeft, int nTop, int nRight,
  // ----------------------------------------------------------------------- //
  void CPlayerStats::DrawSunglass(HSURFACE hScreen, int nLeft, int nTop, int nRight, int nBottom)
  {
@@ -3746,7 +3826,7 @@ index 9a640ad..afd094f 100644
  
  	CWeaponModel* pWeapon = g_pGameClientShell->GetWeaponModel();
  	if (!pWeapon || pWeapon->IsDisabled()) return;
-@@ -4110,7 +4127,8 @@ void CPlayerStats::UpdateWeaponBindings()
+@@ -4110,7 +4128,8 @@ void CPlayerStats::UpdateWeaponBindings()
  		DeviceBinding* ptr = pBindings;
  		while (!bFound && ptr)
  		{
@@ -3756,6 +3836,36 @@ index 9a640ad..afd094f 100644
  			{
  				GameAction* pAction = ptr->pActionHead;
  				if (pAction && pAction->nActionCode >= COMMAND_ID_WEAPON_BASE && pAction->nActionCode <= COMMAND_ID_WEAPON_MAX)
+@@ -4217,13 +4236,7 @@ void CPlayerStats::DrawBoundWeapons(HSURFACE hScreen)
+ 			if (GetConsoleInt("BindingNumbers",1) > 0)
+ 			{
+ 				
+-				g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_MASK);
+-				g_pLTClient->SetOptimized2DColor(hTextColor);
+-				g_pLTClient->DrawSurfaceToSurface(hScreen,m_hNumberSurf[i],LTNULL,x+nTextOffset+1,y+1);
+-				g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_ADD);
+-				g_pLTClient->DrawSurfaceToSurface(hScreen,m_hNumberSurf[i],LTNULL,x+nTextOffset,y);
+-				g_pLTClient->SetOptimized2DColor(kWhite);
+-				g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_ALPHA);
++				UICanvas::DrawShadowedText(m_hNumberSurf[i], LTNULL, x+nTextOffset, y, hTextColor);
+ 			}
+ 		}
+ 		else if (m_fIconOffset[i] > 0.0f) 
+@@ -4446,13 +4459,7 @@ void CPlayerStats::DrawTargetName()
+ 		
+ 					int x = (g_pInterfaceResMgr->GetScreenWidth() - rcText.right)/2;
+ 					int y = (g_pInterfaceResMgr->GetScreenHeight() - rcText.bottom)/2 - 16;
+-					g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_MASK);
+-					g_pLTClient->SetOptimized2DColor(hColor);
+-					g_pLTClient->DrawSurfaceToSurface(hScreen,m_hTargetNameSurface,LTNULL,x+1,y+1);
+-					g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_ADD);
+-					g_pLTClient->DrawSurfaceToSurface(hScreen,m_hTargetNameSurface,LTNULL,x,y);
+-					g_pLTClient->SetOptimized2DColor(kWhite);
+-					g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_ALPHA);
++					UICanvas::DrawShadowedText(m_hTargetNameSurface, LTNULL, x, y, hColor);
+ 				}
+ 			}	
+ 		}
 diff --git a/NOLF/ClientShellDLL/PlayerStats.h b/NOLF/ClientShellDLL/PlayerStats.h
 index b7a98b5..036b202 100644
 --- a/NOLF/ClientShellDLL/PlayerStats.h
@@ -3782,10 +3892,32 @@ index 8137887..f609ea1 100644
  	}
  }
 diff --git a/NOLF/ClientShellDLL/PopupText.cpp b/NOLF/ClientShellDLL/PopupText.cpp
-index b43a940..d9055e4 100644
+index b43a940..33c5747 100644
 --- a/NOLF/ClientShellDLL/PopupText.cpp
 +++ b/NOLF/ClientShellDLL/PopupText.cpp
-@@ -298,7 +298,9 @@ void CPopupText::Update()
+@@ -3,6 +3,7 @@
+ //////////////////////////////////////////////////////////////////////
+ 
+ #include "stdafx.h"
++#include "UICanvas.h"
+ #include "PopupText.h"
+ #include "InterfaceMgr.h"
+ #include "GameClientShell.h"
+@@ -199,12 +200,7 @@ void CPopupText::Draw()
+ 
+ 	LTSurfaceBlend oldBlend = LTSURFACEBLEND_ALPHA;
+ 
+-	g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_MASK);
+-	g_pLTClient->DrawSurfaceToSurface(g_pLTClient->GetScreenSurface(), m_hForeSurf, NULL, m_pos.x+1, m_pos.y+1);
+-	g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_ADD);
+-	g_pLTClient->SetOptimized2DColor(hTextColor);
+-	g_pLTClient->DrawSurfaceToSurface(g_pLTClient->GetScreenSurface(), m_hForeSurf, NULL, m_pos.x, m_pos.y);
+-	g_pLTClient->SetOptimized2DColor(kWhite);
++	UICanvas::DrawShadowedText(m_hForeSurf, NULL, m_pos.x, m_pos.y, hTextColor);
+ 	g_pLTClient->SetOptimized2DBlend(oldBlend);
+ }
+ 
+@@ -298,7 +294,9 @@ void CPopupText::Update()
  LTBOOL CPopupText::OnKeyDown(int key, int rep)
  {
  	// They pressed escape - close the popup
@@ -3796,12 +3928,38 @@ index b43a940..d9055e4 100644
  	{
  		Clear();
          return LTTRUE;
+diff --git a/NOLF/ClientShellDLL/Subtitle.cpp b/NOLF/ClientShellDLL/Subtitle.cpp
+index d54c7ae..de5bfec 100644
+--- a/NOLF/ClientShellDLL/Subtitle.cpp
++++ b/NOLF/ClientShellDLL/Subtitle.cpp
+@@ -3,6 +3,7 @@
+ //////////////////////////////////////////////////////////////////////
+ 
+ #include "stdafx.h"
++#include "UICanvas.h"
+ #include "Subtitle.h"
+ #include "InterfaceMgr.h"
+ 
+@@ -209,12 +210,7 @@ void CSubtitle::Draw()
+ 		LTSurfaceBlend  oldBlend = LTSURFACEBLEND_ALPHA;
+ //		g_pLTClient->GetOptimized2DBlend(oldBlend);
+ 
+-		g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_MASK);
+-		g_pLTClient->DrawSurfaceToSurface(g_pLTClient->GetScreenSurface(), m_hForeSurf, &m_rcSrcRect, m_pos.x+1, m_pos.y+1);
+-		g_pLTClient->SetOptimized2DBlend(LTSURFACEBLEND_ADD);
+-		g_pLTClient->SetOptimized2DColor(m_hSubtitleColor);
+-		g_pLTClient->DrawSurfaceToSurface(g_pLTClient->GetScreenSurface(), m_hForeSurf, &m_rcSrcRect, m_pos.x, m_pos.y);
+-		g_pLTClient->SetOptimized2DColor(kWhite);
++		UICanvas::DrawShadowedText(m_hForeSurf, &m_rcSrcRect, m_pos.x, m_pos.y, m_hSubtitleColor);
+ 		g_pLTClient->SetOptimized2DBlend(oldBlend);
+ 	}
+ }
 diff --git a/NOLF/ClientShellDLL/UICanvas.cpp b/NOLF/ClientShellDLL/UICanvas.cpp
 new file mode 100644
-index 0000000..377b9cb
+index 0000000..00e5698
 --- /dev/null
 +++ b/NOLF/ClientShellDLL/UICanvas.cpp
-@@ -0,0 +1,674 @@
+@@ -0,0 +1,692 @@
 +// UICanvas.cpp: resolution independent 2D canvas for the interface.
 +
 +#include "stdafx.h"
@@ -4387,6 +4545,24 @@ index 0000000..377b9cb
 +LTBOOL UICanvas::IsScreen(HSURFACE hSurf) { return hSurf == s_pClient->GetScreenSurface(); }
 +LTBOOL UICanvas::InOptimized2D() { return s_bOptimized2D; }
 +
++void UICanvas::DrawShadowedText(HSURFACE hText, LTRect *pSrcRect, int x, int y, HLTCOLOR hColor)
++{
++	HSURFACE hScreen = s_pClient->GetScreenSurface();
++	uint32 nLevel = GETR(hColor);		// a faded colour gets a mask that is faded as much
++	if (GETG(hColor) > nLevel) nLevel = GETG(hColor);
++	if (GETB(hColor) > nLevel) nLevel = GETB(hColor);
++
++	s_pClient->SetOptimized2DBlend(LTSURFACEBLEND_MASK);
++	s_pClient->SetOptimized2DColor(SETRGB(nLevel, nLevel, nLevel));
++	s_pClient->DrawSurfaceToSurface(hScreen, hText, pSrcRect, x + 1, y + 1);
++	s_pClient->DrawSurfaceToSurface(hScreen, hText, pSrcRect, x, y);
++	s_pClient->SetOptimized2DBlend(LTSURFACEBLEND_ADD);
++	s_pClient->SetOptimized2DColor(hColor);
++	s_pClient->DrawSurfaceToSurface(hScreen, hText, pSrcRect, x, y);
++	s_pClient->SetOptimized2DColor(kWhite);
++	s_pClient->SetOptimized2DBlend(LTSURFACEBLEND_ALPHA);
++}
++
 +HSURFACE UICanvas::CreateDeviceSurface(int nWidth, int nHeight)
 +{
 +	return s_Raw.CreateSurface(nWidth, nHeight);
@@ -4478,10 +4654,10 @@ index 0000000..377b9cb
 +}
 diff --git a/NOLF/ClientShellDLL/UICanvas.h b/NOLF/ClientShellDLL/UICanvas.h
 new file mode 100644
-index 0000000..db2476a
+index 0000000..4213099
 --- /dev/null
 +++ b/NOLF/ClientShellDLL/UICanvas.h
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,66 @@
 +// UICanvas.h: resolution independent 2D canvas for the interface.
 +//
 +// Every interface coordinate is expressed in a virtual screen that is always
@@ -4522,6 +4698,10 @@ index 0000000..db2476a
 +
 +	LTBOOL		IsScreen(HSURFACE hSurf);
 +	LTBOOL		InOptimized2D();
++
++	// White on black text with a shadow: the screen is darkened under the shadow and under the
++	// letters before the colour is added, so the colour stays pure on a bright background.
++	void		DrawShadowedText(HSURFACE hText, LTRect *pSrcRect, int x, int y, HLTCOLOR hColor);
 +
 +	// Unscaled access, all coordinates in device pixels
 +	HSURFACE	CreateDeviceSurface(int nWidth, int nHeight);
