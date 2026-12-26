@@ -50,7 +50,7 @@
 41,55,53,6 | TOP SECRET | 绝密 | r:27 track:0.5 w:900 tight z:1.3
 
 [INTERFACE/SKINS/REELTOREEL.DTX, POWERUPS/SKINS/REELTOREEL.DTX]
-33,88.8,83.5,96.6 | TOP SECRET | 绝密 | track:0.6 w:900 tight net like
+33,88.8,83.5,96.6 | TOP SECRET | 绝密 | track:0.6 w:900 tight net like z:1.3
 
 [INTERFACE/SKINS/MANIFEST.DTX, POWERUPS/SKINS/MANIFEST.DTX]
 74.5,52,79,92 | Shipping Manifest | 货运清单 | t:270 track:0.2 all rows c:30323c net like
@@ -74,17 +74,17 @@
 52,85.6,78,95.2 | PURE | 纯正 | f:fun track:0.3 bg:d08a10 all grow:0 flat:0 c:ffffff o:14143a,0.06 net like
 
 [PROPS/SKINS/CHEESE_01.DTX]
-34,35,65,41 | Since 1667 | 始于1667年 | f:serif net like
-28,45,73,54 | Saulsberry | 索尔斯伯里 | f:fun net like
-35,55,68,63 | Cheese | 奶酪 | f:fun track:0.2 net like
+34,35,65,41 | Since 1667 | 始于1667年 | net like f:fun d:0.3 solid
+28,45,73,54 | Saulsberry | 索尔斯伯里 | f:fun net like d:0.25 solid
+35,55,68,63 | Cheese | 奶酪 | f:fun track:0.2 net like d:0.25 solid
 
 [PROPS/SKINS/CHEESE_01B.DTX]
 0.5,19,33,31 | (Ch)eese | 酪 | f:fun ink:3a5a8a it:95 all c:3c5c8c dx:-0.1 not:e07a20 net like
 2,0,10,9 | (part of a letter) | | net like
 
 [PROPS/SKINS/CHEESE_01C.DTX]
-34,35,65,41 | Since 1667 | 始于1667年 | f:serif net like
-28,45,73,53 | Saulsberry | 索尔斯伯里 | f:fun net like
+34,35,65,41 | Since 1667 | 始于1667年 | net like f:fun d:0.3 solid
+28,45,73,53 | Saulsberry | 索尔斯伯里 | f:fun net like d:0.25
 34.5,55,50,65 | Che | 奶 | f:fun ink:3a5a8a it:95 all c:3c5c8c net like
 50,55,58,65 | e | | ink:3a5a8a it:95 all grow:0 not:e07a20 net like
 60,55.5,67.5,63.5 | se | 酪 | f:fun ink:3a5a8a it:95 all c:3c5c8c net like
@@ -97,8 +97,9 @@
 
 [PROPS/SKINS/FLOUR.DTX]
 12.5,14.4,87.5,24.5 | All Purpose Flour | 通用面粉 | f:serif w:900 track:0.2 bg:d83a48 all grow:0 flat:0 c:ffffff o:23235a,0.05 net like
-46,43.5,28,7 | Since 1897 | 始于1897年 | r:14 ink:4a2030 it:75 c:2c1c3c not:f0e4d8 net like
-30.4,49.5,71.5,35,74,64.5,32,75.5 | ACKLEY | 阿克利 | f:fun ink:ffffff it:90 d:0.09 c:ffffff o:23235a,0.05 all grow:0.03 flip:50.4 not:f0e4d8 net like
+53,44.5,41,12 | Since 1897 | 始于1897年 | r:14 c:2c1c3c not:f0e4d8 net d:0.2 solid dy:-0.1 z:0.4 dx:-0.9 like:0
+30.4,49.5,71.5,35,74,64.5,32,75.5 | ACKLEY | 阿克利 | f:fun ink:ffffff it:90 d:0.09 c:ffffff o:23235a,0.05 all grow:0.03 flip:50.4 not:f0e4d8 like
+25,32.81,75.78,81.64 | (badge) |  | keep disc
 18,93,82,99 | NET WT 2 LBS (907 GRAMS) | 净重2磅（907克） | net like
 
 [PROPS/SKINS/HANDLOTHION.DTX]
@@ -138,7 +139,7 @@
 24,44,50,50 | VACANT | 无人 | track:0.3 net like
 
 [TEX/DOORS/WD02/WDR0069.DTX]
-22.6,44.6,51.2,50.4 | OCCUPIED | 使用中 | track:0.2 bg:f0ede8 c:141414 net like
+22.6,44.6,51.2,50.4 | OCCUPIED | 使用中 | track:0.2 bg:f0ede8 c:141414 net like dy:-0.1
 
 [TEX/GAMESTER/ABDUCTION2.DTX]
 4.5,57.4,45.5,67.8 | ABDUCTION ZONE | 劫持区域 | w:900 z:0.75 bg:f5ee10 all grow:0
@@ -152,32 +153,36 @@
 26.8,55.6,91.4,65.6 | YOU ARE HERE | 您在此处 | track:0.2 w:900 bg:5c5c5c all grow:0 flat:0 c:9c5560
 
 [TEX/GOTY/PANELTEST.DTX]
-7,26,92,35 | LAVA DIVERSION | 熔岩分流 | f:serif w:900 track:0.1 net like
-4,40,98,49 | MASTER CONTROL | 总控制台 | f:serif w:900 track:0.1 net like
+7,26,92,35 | LAVA DIVERSION | 熔岩分流 | f:serif w:900 track:0.1 net like d:0.25 solid dx:0.05
+4,40,98,49 | MASTER CONTROL | 总控制台 | f:serif w:900 track:0.1 net like d:0.25 solid dx:-0.11
 
 [TEX/OBJECTS/OBJ03/OBJ0120.DTX]
-35.5,49.8,72,12 | VORSICHT: | 小心： | r:30.3 w:900 track:0.2 th:20 flat:20 all c:1c1410 net like
-56,56.7,97,12 | ZERBRECHLICH! | 易碎物品！ | r:31 w:900 track:0.1 th:20 flat:20 all c:1c1410 net like
+35.5,49.8,72,12 | VORSICHT: | 小心： | r:30.3 w:900 track:0.2 th:20 flat:20 all c:1c1410 net like under:43.4,56
+56,56.7,97,12 | ZERBRECHLICH! | 易碎物品！ | r:31 w:900 track:0.1 th:20 flat:20 all c:1c1410 net like under:43.4,56
 25,23,41,36 | FRAGILE DO NOT STACK | 易碎/请勿/堆放 | net like
 
 [TEX/OBJECTS/OBJ03/OBJ0121.DTX]
-0.5,79.5,48,96 | VORSICHT GEBRECHLICH | 小心/易碎 | c:7a3410 ink:6a2c10,8a3c18 it:45 all d:0.1 net like
+0.5,79.5,48,96 | VORSICHT GEBRECHLICH | 小心/易碎 | c:7a3410 ink:6a2c10,8a3c18 it:45 all d:0.1 net like w:900 chip:0.5
 
 [TEX/OBJECTS/OBJ03/OBJ0122.DTX]
-8,9,44,24 | VORSICHT GEBRECHLICH | 小心/易碎 | wear:0.2 c:6e3410 net like ink:6a3010,864018 it:40 all d:0.12
-77,83,40,15 | VORSICHT GEBRECHLICH | 小心/易碎 | r:169 wear:0.2 c:6e3410 any net like ink:6a3010,864018 it:40 all d:0.12
-11.5,64.5,22,7 | VORSICHT | 小心 | r:45 wear:0.2 c:6e3410 net like ink:6a3010,864018 it:40 all d:0.12
+8,9,44,24 | VORSICHT GEBRECHLICH | 小心/易碎 | wear:0.2 c:6e3410 net like ink:6a3010,864018 it:40 all d:0.12 w:900 chip:0.5
+77,83,40,15 | VORSICHT GEBRECHLICH | 小心/易碎 | r:169 wear:0.2 c:6e3410 any net like ink:6a3010,864018 it:40 all d:0.12 w:900 chip:0.5
+11.5,64.5,22,7 | VORSICHT | 小心 | r:45 wear:0.2 c:6e3410 net like ink:6a3010,864018 it:40 all d:0.12 w:900 chip:0.5
 
 [TEX/OBJECTS/OBJ03/OBJ0123.DTX]
-13.5,4.5,68,21 | VORSICHT GEBRECHLICH! | 小心/易碎 | c:763610 ink:6a3010,864018 it:40 all d:0.1 net like
+15.5,5,66.8,20.6 | VORSICHT GEBRECHLICH! |  | ink:6a3010,864018 it:40 all d:0.1 net
+20.45,5.4,40.45,12.2 | (line 1) | 小心 | w:900 keep under:43.2,55.8,1 a:0.8 chip:0.45 soft:0.025 c:702a08 track:0.25
+20.7,13.8,48.7,20.6 | (line 2) | 易碎品 | w:900 keep under:43.2,55.8,1 a:0.8 chip:0.45 soft:0.025 c:702a08 track:0.25
 
 [TEX/OBJECTS/OBJ03/OBJ0137.DTX]
 88,59,20,6 | DANGER | 危险 | track:0.3 flat:0 tight net like r:5 z:0.8
 
 [TEX/OBJECTS/OBJ05/SANITYBOX.DTX]
-52,67,97,77 | SANITY | 理智 | f:serif w:900 track:0.6 net like
-52,77,97,81 | AIKEN'S ARTIFACT | 艾肯的神器 | f:serif net like
-5,40,10,68 | SANITY | 理智 | t:270 f:serif w:900 track:0.4 net like
+52,67,97,77 | SANITY | 理智 | f:serif w:900 track:0.6 net like d:0.25 plain
+52,77,97,81 | AIKEN'S ARTIFACT | 艾肯的神器 | f:serif net like d:0.3 plain
+3.8,38,10,70 | SANITY |  | t:270 f:serif w:900 track:0.4 net like solid d:0.1
+5.8,41,9.6,67 | (text) | 理智 | t:270 f:serif w:900 c:f4e61c keep track:3.2
+4.2,41,5.6,67 | (text) | 艾肯的神器 | t:270 f:serif w:700 c:e8d020 keep track:2.4
 
 [TEX/OBJECTS/OBJ06/OBJ0291.DTX]
 10,64,66,82 | The XYZ | XYZ乐队 | f:groovy
@@ -197,7 +202,7 @@
 
 [TEX/OBJECTS/OBJ07/OBJ0305.DTX]
 6,4.5,70,20 | Flower | 花之 | f:fun ink:c0203c c:c0203c all grow:0 net like it:130 d:0.1
-7,75,62.5,92.5 | Power | 力量 | f:fun net like
+7,75,62.5,95.5 | Power | 力量 | f:fun net like ink:c0203c it:130 all grow:0 c:c0203c d:0.22
 
 [TEX/OBJECTS/OBJ07/OBJ0306.DTX]
 5.5,1.8,71,14.8 | BRITISH | 英国 | f:serif w:900 track:0.3 slant:0.2 bg:d8585c all grow:0 flat:0 c:140c0e net like
@@ -213,16 +218,18 @@
 6,44,49,56 | ACE | 王牌 | w:900 track:0.2 net like
 
 [TEX/OBJECTS/OBJ07/OBJ0321.DTX]
-81.6,20,86.6,83 | SJ RUNNELS VINYARDS | SJ鲁内尔酒庄 | t:270 track:0.3 ink:2a2018 it:75 all grow:0 net like d:0.14
+81.6,20,86.6,83 | SJ RUNNELS VINYARDS |  | t:270 track:0.3 ink:2a2018 it:75 all grow:0 net like d:0.14
+83.4,15,88.3,76 | (text) | SJ鲁内尔酒庄 | t:270 track:0.3 c:2a2018 keep like z:0.85
 6.6,20.6,17,78.6 | Manufactured and distributed by SJ Runnels Inc. | 鲁内尔公司/制造并经销 | t:270 track:0.1 ink:2a2018 it:75 all grow:0 net like d:0.14
 64,33,68.5,68.3 | SJ RUNNELS | SJ鲁内尔 | t:270 f:serif w:900 track:0.1 net like d:0.14
-36.2,36.3,39.6,65.6 | VINYARDS | 酒庄 | t:270 f:serif w:900 track:0.5 net like d:0.14
+36.2,36.3,39.6,65.6 | VINYARDS | 酒庄 | t:270 f:serif w:900 track:0.5 net like d:0.14 dy:-0.7
 51,52,55.8,68.5 | CABERNET MERLOT | 赤霞珠/梅洛 | t:270 f:serif net like d:0.14
 
 [TEX/OBJECTS/OBJ07/OBJ0322.DTX]
-81.6,20,86.8,83 | SJ RUNNELS VINYARDS | SJ鲁内尔酒庄 | t:270 track:0.3 ink:2a2018 it:75 all grow:0 net like d:0.14
+81.6,20,86.8,83 | SJ RUNNELS VINYARDS |  | t:270 track:0.3 ink:2a2018 it:75 all grow:0 net like d:0.14
+83.4,15,88.3,76 | (text) | SJ鲁内尔酒庄 | t:270 track:0.3 c:2a2018 keep like z:0.85
 6.6,20.6,17,78.6 | Manufactured and distributed by SJ Runnels Inc. | 鲁内尔公司/制造并经销 | t:270 track:0.1 ink:2a2018 it:75 all grow:0 net like d:0.14
-50,55,76,80 | Gold | 黄金 | t:270 f:hand z:0.8 net like ink:6a5a78 it:38 all d:0.08
+48,47,72,72 | Gold | 黄金 | t:270 f:hand z:0.8 net like ink:6a5a78 it:38 all d:0.08
 
 [TEX/OBJECTS/OBJ07/OBJ0334.DTX]
 3,59,35,64 | SJ RUNNELS | SJ鲁内尔 | f:serif w:900 net like d:0.12
@@ -235,10 +242,10 @@
 40,3,75,9 | Tasty | 美味 | f:brush net like
 45,8,92,17 | Cola | 可乐 | f:brush net like
 35,71,66,84 | 10 CENTS | 10/美分 | w:900 net like
-7,91,95,96 | REFRESHING DRINK | 清爽饮品 | w:900 net like
+7,89.3,95,94.3 | REFRESHING DRINK | 清爽饮品 | w:900 net like
 
 [TEX/OBJECTS/OBJ08/OBJ0380.DTX]
-8,55,32,68 | INTERIOR OF THIS CAR HAS BEEN FITTED | 本车厢内壁/已加装/货物衬板/ECM CR 12-66 | solid flat:0 c:f4d8cc
+8,55,32,68 | INTERIOR OF THIS CAR HAS BEEN FITTED | 本车厢内壁/已加装/货物衬板/ECM CR 12-66 | net w:900 c:fff4ec d:0.25 z:1 chip:0.7
 
 [TEX/OBJECTS/OBJ08/OBJ0390.DTX]
 6,3,96,17 | LE MAROC EST AMUSEMENT! | 摩洛哥/欢乐无限！ | f:serif w:900 net c:e8e0d0 z:0.8 d:0.12 ink:e8dcc8,c8c0b0,1c1c28 it:60 all
@@ -250,7 +257,7 @@
 4,91,96,97 | CHAMEAUX! | 骆驼！ | track:0.3
 
 [TEX/OBJECTS/OBJ09/OBJ0401.DTX]
-10,15,68,29 | ICE | 冰块 | w:900 net like
+10,15,68,29 | ICE | 冰块 | w:900 net like:0 e:0.05 even
 
 [TEX/OBJECTS/OBJ09/OBJ0432.DTX]
 8,7,50,14 | LE MAROC | 摩洛哥 | track:0.2 net like
@@ -280,8 +287,9 @@
 9,90,91,98 | ZIEHEN SIE HERUNTER | 向下拉 | w:900 track:0.3
 
 [TEX/OBJECTS/OBJ10/OBJ0466.DTX]
-29,34,72,47 | FEUER | 消防 | w:900 any net like ink:f4f4f4,d0d0d0 it:70 all d:0.2
-13,53,85,66 | SCHLAUCH | 水带 | w:900 any net like ink:f4f4f4,d0d0d0 it:70 all d:0.2
+29,34,71,47 | FEUER |  | w:900 any net like ink:f4f4f4,d0d0d0 it:70 all d:0.2
+14,53,86,66 | SCHLAUCH |  | w:900 any net like ink:f4f4f4,d0d0d0 it:70 all d:0.2
+31,34,69,67 | (text) | 消防/水带 | w:900 c:f2f2f2 track:0.3 keep like
 
 [TEX/OBJECTS/OBJ10/OBJ0468.DTX]
 4,1,66,8 | Dangerous | 危险的 | f:fun net like
@@ -289,26 +297,30 @@
 8,14,93,18 | You can't resist her! | 你无法抗拒她！ | net like
 17,20,83,23 | WATCH OUT! | 小心了！ | track:0.3 net like
 6,25,45,29 | Danger! | 危险！ | net like
-66,66,84,69 | WILD | 粗野 | net like
-59,74,88,77 | GLAMOROUS | 迷人 | net like
-73,80,92,84 | HOT | 火辣 | net like
+66,66,84,69 | WILD |  | net
+59,74,88,77 | GLAMOROUS |  | net
+73,80,92,84 | HOT |  | net
 8,91,92,97 | WATCH OUT! | 小心了！ | track:0.3 net like
+66.3,65.9,84.3,69.5 | (wild) | 粗野 | f:fun c:1c1a1e keep track:0.15 soft:0.01 bold:0.02
+64.9,73.7,82.9,77.3 | (glamorous) | 迷人 | f:fun c:1c1a1e keep track:0.15 soft:0.01 bold:0.02
+73.5,80.4,91.5,84.0 | (hot) | 火辣 | f:fun c:1c1a1e keep track:0.15 soft:0.01 bold:0.02
 
 [TEX/OBJECTS/OBJ10/OBJ0472.DTX]
 22,9.5,79,18.5 | Frankfurt Inn | 法兰克福旅店 | f:serif w:900 ink:1a1008 all c:1a1008 net like it:120 d:0.12
+78.8,11,81,16.5 | (dots) |  | net plain solid grow:0 bg:e6d6ae
 
 [TEX/OBJECTS/OBJ10/OBJ0478.DTX]
 17,2,74,9 | Frankfurter Haus | 法兰克福餐馆 | f:brush net like
 45,19,71,24.6 | Spezialitäten: | 特色菜： | f:brush net like d:0.2
 31,30,74,35 | Wiener Würstchen | 维也纳香肠 | f:brush l net like
 31,38,68,43 | Wiener Schnitzel | 维也纳炸肉排 | f:brush l net like
-31,46,61,50 | Sauerbraten | 醋焖牛肉 | f:brush l net like
-31,53,73,58 | Kassler Rippchen | 卡塞尔熏排骨 | f:brush l net like
-31,61,65,66 | Sülze | 肉冻 | f:brush l net like
+31,46,66,50.5 | Sauerbraten | 醋焖牛肉 | f:brush l net like d:0.25
+31,53,78,58.5 | Kassler Rippchen | 卡塞尔熏排骨 | f:brush l net like d:0.25
+31,61,72,66.5 | Sülze | 肉冻 | f:brush l net like d:0.25
 2,54,31,59.7 | Getränke: | 饮品： | f:brush l net like
 7,64,20,69 | Bier | 啤酒 | f:brush l net like
 6,72,22,77 | Milch | 牛奶 | f:brush l net like
-7,78,24,83 | Kaffee | 咖啡 | f:brush l net like
+7,78,24,83 | Kaffee | 咖啡 | f:brush l net like d:0.25
 7,85,17,90 | Tee | 茶 | f:brush l net like
 31,71,62,78.5 | Nachtisch: | 甜点： | f:brush l net like d:0.3
 44,81,74,87 | Apfelstrudel | 苹果卷 | f:brush l net like
@@ -350,7 +362,7 @@
 57,66,88,71 | QUAD MEMORY | 四路存储 |
 
 [TEX/OBJECTS/OBJ11/OBJ0539.DTX]
-39.4,20.6,76.2,26.8 | RECORDER | 记录仪 | track:0.2 bg:5e544a all grow:0 flat:0 c:ece8e0 net like
+39.4,20.6,76.2,26.8 | RECORDER | 记录仪 | track:0.2 bg:5e544a all grow:0 flat:0 c:ece8e0 net z:0.78
 
 [TEX/OBJECTS/OBJ11/OBJ0546.DTX]
 21,9,82,17 | TIME MODULE | 时间模块 | track:0.2
@@ -363,8 +375,8 @@
 30,90,95,97 | Spielen von September 18 durch den 21 | 9月18日至21日/上演 | net like
 
 [TEX/OBJECTS/OBJ12/OBJ0571.DTX]
-68.2,61.5,8.4,4.6 | I | 我 | w:900 c:0c0a08 z:0.85 dx:0.25 grow:0 net like r:-15
-74.8,70,26,9.4 | JOHN MULKEY | 约翰·/马尔基 | r:-15 w:900 ink:060505 it:45 all c:0c0a08 grow:0 z:0.9 net like
+68.2,61.5,8.4,4.6 | I | 我 | w:900 c:0c0a08 grow:0 net like r:-15 z:0.72 dx:-0.1
+76,70.3,28.5,9.4 | JOHN MULKEY | 约翰·/马尔基 | r:-15 w:900 ink:060505 all c:0c0a08 grow:0 net like z:0.84 it:95 dx:-0.55 d:0.1
 
 [TEX/OBJECTS/OBJ12/OBJ0591.DTX]
 33.8,7,97,12 | ORANGE FIZZ | 橙味汽水 | w:900 ink:2f62b0 it:75 c:2f62b0 all grow:0 z:1 net like
@@ -373,17 +385,10 @@
 9,89,92,94 | ICE COLD | 冰爽 | w:900 track:0.6 net like
 
 [TEX/OBJECTS/OBJ12/OBJ0594.DTX]
-5.5,1.6,45,15.2 | Fizzy Soda | 气泡/苏打 | f:groovy ink:101010 it:110 all c:141414 z:1 net like
-2.6,15.3,50,18.2 | Refreshing Drink | 清爽饮品 | track:0.2 ink:101010 it:110 all c:141414 net like
+5.5,1.6,45,14.2 | Fizzy Soda | 气泡/苏打 | f:groovy ink:101010 it:110 all c:141414 z:1 net like
+2.6,15.3,50,18.2 | Refreshing Drink | 清爽饮品 | track:0.2 ink:101010 it:110 all c:141414 net like z:0.8 dy:-0.18
 65,2.6,84,10.4 | 10 CENTS | 10/美分 | w:900 ink:101010 it:110 all c:141414 net like
 35,32,46,79 | ICE COLD | 冰/镇/冷/饮 | w:800 z:0.62 net like
-
-[TEX/OBJECTS/OBJ12/OBJ0600.DTX]
-82,40,94,44 | MAD MEN! | 疯子！ | ink:1a0a00 it:60 all grow:0 net like
-52,26,68,31 | BRITISH | 英国 | f:serif w:900 ink:100a0a it:70 all grow:0 z:0.9 net like
-8,27,22,31 | P.J. TIME | 睡衣时间 | f:fun net like
-55,52,68,58 | Flower | 花之 | f:fun ink:c0203c it:80 all grow:0 z:0.9 net like
-6,77,24,84 | LAUGH | 大笑 | net like
 
 [TEX/OBJECTS/OBJ13/OBJ0601.DTX]
 12,2,98,10 | VOIR LES EMPLACEMENTS EXOTIQUES! | 饱览异国风光！ | f:serif w:900 net like
@@ -496,8 +501,8 @@
 5,75.5,66,80 | TRAGEDY IN SHILLING | 先令镇惨剧 |
 
 [TEX/OBJECTS/OBJ15/OBJ0726.DTX]
-1.5,9,98.5,41 | IN LOVING MEMORY OF | 深切/缅怀 | f:serif w:900 track:0.3 e ink:44463e it:42 all grow:0 any in d:0.05 c:4a4c44 net like
-1.5,53,98.5,88 | HANK JOHNSON | 汉克·/约翰逊 | f:serif w:900 e ink:44463e it:42 all grow:0 any in d:0.05 c:4a4c44 net like
+1.5,9,98.5,41 | IN LOVING MEMORY OF | 深切/缅怀 | f:serif w:900 track:0.3 e ink:44463e it:42 all grow:0 any in d:0.05 c:4a4c44
+1.5,53,98.5,88 | HANK JOHNSON | 汉克·/约翰逊 | f:serif w:900 e ink:44463e it:42 all grow:0 any in d:0.05 c:4a4c44
 
 [TEX/SIGNS/ENGLISH/ESIGN001.DTX]
 8,13,28,21 | LEFT | 左 | w:900
@@ -574,7 +579,7 @@
 11,22,92,79 | WATER SUPPLY VALVE | 供水/阀门 | w:900 ink:e0d6dc it:75 all grow:0 c:e2dae0 z:0.8 wear:0.4
 
 [TEX/SIGNS/ENGLISH/ESIGN085.DTX]
-9,53,92,77 | BYPASS | 旁路 | w:900 net like
+9,53,92,77 | BYPASS | 旁路 | w:900 net c:50483a raise:0.05,0.03,0.75,0.45 soft:0.014
 
 [TEX/SIGNS/ENGLISH/ESIGN087.DTX]
 8,13,94,24 | ROCKET SHIP | 火箭飞船 | w:900
@@ -587,15 +592,15 @@
 6,26,96,42 | EMERGENCY | | net
 18,43,70,58 | DOOR | | net
 10,58,90,73 | RELEASE | | net
-6,26,96,72 | (text) | 紧急/开门/装置 | w:800 c:3c3c3c keep wear:0.25
+6,26,96,72 | (text) | 紧急/开门/装置 | w:800 c:3c3c3c keep like
 
 [TEX/SIGNS/ENGLISH/ESIGN093.DTX]
 6,20,93,58 | GADGET LAB | 工具/实验室 | w:900 l
 
 [TEX/SIGNS/ENGLISH/ESIGN094.DTX]
-3,40,48,56 | PEACE | 和平 | f:serif w:900 track:0.2 net like
-9,60,86,76 | PROSPERITY | 繁荣 | f:serif w:900 track:0.4 net like
-16,77,95,93 | PROTECTION | 保护 | f:serif w:900 track:0.4 net like
+3,40,48,56 | PEACE | 和平 | f:serif w:900 track:0.2 net like:0
+9,58.5,86,74.5 | PROSPERITY | 繁荣 | f:serif w:900 track:0.4 net like:0
+16,77,95,93 | PROTECTION | 保护 | f:serif w:900 track:0.4 net like:0
 
 [TEX/SIGNS/ENGLISH/ESIGN097.DTX]
 6,18,92,58 | FIRING RANGE | 靶场 | w:900 l z:0.75
@@ -627,7 +632,7 @@
 16,58,77,68 | GADGET LAB | 工具实验室 | w:900 l
 
 [TEX/SIGNS/ENGLISH/ESIGN123.DTX]
-8,28,93,73 | IN CASE OF FLOODING SECURE HATCH | 发生进水时/请关紧舱口 | w:800 net like z:0.8 d:0.05
+8,28,93,73 | IN CASE OF FLOODING SECURE HATCH | 发生进水时/请关紧舱口 | w:800 net d:0.05 c:3e3006 raise:-0.035,0.008,0.35,0.55 soft:0.008 wear:0.5 z:0.7
 
 [TEX/SIGNS/ENGLISH/ESIGN124.DTX]
 7,20,93,87 | MANDATORY FPS SEWER | 第一人称/射击游戏/必备下水道 | w:800 all net like ink:2a2420 d:0.03 it:60
@@ -640,7 +645,11 @@
 
 [TEX/SIGNS/FRENCH/FSIGN007.DTX]
 25,16,74,35 | NOTICE | 公告 | w:900 net like
-17,50,87,81 | NO ADMITTANCE | 禁止/入内 | w:900 net like
+17,52.5,87,83.5 | NO ADMITTANCE |  | w:900 net like
+33,48.5,48,63.5 | (text) | 禁 | w:900 c:3a2a22 keep like
+52,48.5,67,63.5 | (text) | 止 | w:900 c:3a2a22 keep like
+33,67.5,48,82.5 | (text) | 入 | w:900 c:3a2a22 keep like
+52,67.5,67,82.5 | (text) | 内 | w:900 c:3a2a22 keep like
 
 [TEX/SIGNS/GERMAN/GSIGN003.DTX]
 15,10,85,23 | ATTENTION | 注意 | w:900 track:0.4 net like
@@ -648,9 +657,9 @@
 85.5,28,88.5,30.3 | (dot) | | net solid grow:0
 
 [TEX/SIGNS/GERMAN/GSIGN004.DTX]
-26,4,78,17 | Achtung! | 注意！ | w:900 track:0.1 bg:fff6f4 all vary:50 grow:0 flat:0 c:7c2c2a z:0.9 net like
-3,17.5,98,97 | (background) | | bg:fff6f4 all vary:50 grow:0 flat:0 net like
-9,19,92,95 | Beide Bürgersteige und Fahrbahn gehören zum Sowjetsektor. Vorgärten und Häuser der rechten Straßenseite gehören zum Westsektor. | 两侧人行道/和车行道/属于苏联占领区/右侧前院和房屋/属于西方占领区 | w:800 keep c:7c2c2a
+3,3.5,98,97 | (background) |  | bg:fff6f4 all grow:0 flat:0 vary:90
+26,4,78,17 | Achtung! | 注意！ | keep w:800 track:0.1 z:0.9 c:5e1618 soft:0.035
+9,19,92,95 | Beide Bürgersteige und Fahrbahn gehören zum Sowjetsektor. Vorgärten und Häuser der rechten Straßenseite gehören zum Westsektor. | 两侧人行道/和车行道/属于苏联占领区/右侧前院/和房屋/属于西方占领区 | keep w:800 c:5e1618 soft:0.035
 
 [TEX/SIGNS/GERMAN/GSIGN008.DTX]
 6,10,69,27 | CAUTION | 小心 | w:900 track:0.3
@@ -673,14 +682,14 @@
 4,51,94,81 | NO TRESPASSING | 禁止/擅自闯入 | w:900
 
 [TEX/SIGNS/GERMAN/GSIGN022.DTX]
-35,4,66,9 | Ye Olde | 老字号 | f:brush ink:0c0804 all grow:0 c:140c06 net like it:135 d:0.16
-20,9.5,82,21 | Rooke | 鲁克 | f:brush track:0.2 ink:0c0804 all grow:0 c:140c06 bold:0.015 net like it:135 d:0.16
-22,53,78,65.4 | Nook | 小栈 | f:brush track:0.2 ink:0c0804 all grow:0 c:140c06 bold:0.015 net like it:135 d:0.16
+35,4,66,9 | Ye Olde | 老字号 | f:brush ink:0c0804 all grow:0 c:140c06 net like it:135 d:0.16 e:0.05
+20,9.5,82,21 | Rooke | 鲁克 | f:brush track:0.2 ink:0c0804 all grow:0 c:140c06 bold:0.015 net like it:135 d:0.16 e:0.05
+22,53,78,65.4 | Nook | 小栈 | f:brush track:0.2 ink:0c0804 all grow:0 c:140c06 bold:0.015 net like it:135 d:0.16 e:0.05
 
 [TEX/TRANS/TRANSOBJ02/TROBJ0062.DTX]
-70.5,13.2,83,17.6 | Ye Olde | 老字号 | f:brush ink:0c0804 all grow:0 c:140c06 net like it:110 d:0.12
-64,17.6,92,26.6 | Rooke | 鲁克 | f:brush track:0.2 ink:0c0804 all grow:0 c:140c06 bold:0.015 net like it:110 d:0.12
-65,54,90.4,63.6 | Nook | 小栈 | f:brush track:0.2 ink:0c0804 all grow:0 c:140c06 bold:0.015 net like it:110 d:0.12
+70.5,13.2,83,17.6 | Ye Olde | 老字号 | f:brush ink:0c0804 all grow:0 c:140c06 net like d:0.22 it:150
+64,17.6,92,26.6 | Rooke | 鲁克 | f:brush track:0.2 ink:0c0804 all grow:0 c:140c06 bold:0.015 net like d:0.22 it:150
+65,54,90.4,63.6 | Nook | 小栈 | f:brush track:0.2 ink:0c0804 all grow:0 c:140c06 bold:0.015 net like d:0.22 it:150
 
 [TEX/SIGNS/HARMNOUT.DTX]
 12,2,88,13 | HARM N OUT | HARM外卖 | w:900
@@ -691,15 +700,15 @@
 9,83,93,94 | HAMBURGERS | 汉堡 | w:900 track:0.8
 
 [TEX/SIGNS/HOMEOF.DTX]
-5,36,95,61 | HOME OF THE DOUBLE TROUBLE BURGER | 双倍麻烦汉堡之家 | w:900 net like z:0.62
+5,36,95,61 | HOME OF THE DOUBLE TROUBLE BURGER | 双倍麻烦汉堡之家 | w:900 net like:0 bulge:0.55,1.7 z:0.62
 
 [TEX/SIGNS/WEAPONS/SCHEMATICS/BRIEFCASE_PLAN.DTX]
 6,4.4,56.5,9 | Briefcase Rocket Launcher | 公文包火箭发射器 | track:0.15 bg:fcfcfe all grow:0 flat:0 c:2a2620 w:500 net like
-86.4,11.2,93,13.2 | Off mode | 关闭状态 | l z:1.15 bg:fcfcfe all grow:0 flat:0 c:2a2620 w:500 net like
-86.4,26.2,95,32 | Off mode with the top open | 关闭状态/顶盖打开 | l z:1 bg:fcfcfe all grow:0 flat:0 c:2a2620 w:500 net like
-86.4,42.7,94,44.8 | Inspection | 检查 | l z:1.15 bg:fcfcfe all grow:0 flat:0 c:2a2620 w:500 net like
-86.4,58.4,92.4,62.5 | Loading missiles | 装填/导弹 | l z:1 bg:fcfcfe all grow:0 flat:0 c:2a2620 w:500 net like
-72.2,67.2,79.8,69.4 | Side views | 侧视图 | z:1.15 bg:fcfcfe all grow:0 flat:0 c:2a2620 w:500 net like
+86.4,11.2,97,13.2 | Off mode | 关闭状态 | l bg:fcfcfe all grow:0 flat:0 c:2a2620 w:500 net like z:1.38
+86.4,26.2,95,32 | Off mode with the top open | 关闭状态/顶盖打开 | l bg:fcfcfe all grow:0 flat:0 c:2a2620 w:500 net like z:0.8
+86.4,42.7,94,44.8 | Inspection | 检查 | l bg:fcfcfe all grow:0 flat:0 c:2a2620 w:500 net like z:1
+86.4,57.5,93,63.3 | Loading missiles | 装填/导弹 | l bg:fcfcfe all grow:0 flat:0 c:2a2620 w:500 net like z:0.8
+72.2,67.2,79.8,69.4 | Side views | 侧视图 | bg:fcfcfe all grow:0 flat:0 c:2a2620 w:500 net like z:1.05
 77,73.1,98.4,75.2 | * Inspection position shown here | *此处所示为检查状态 | right z:1.1 bg:fcfcfe all grow:0 flat:0 c:2a2620 w:500 net like
 4.4,63.3,29.5,65.6 | maximum capacity = 5 missiles | 最大容量：5枚导弹 | l z:1.1 bg:fcfcfe all grow:0 flat:0 c:2a2620 w:500 net like
 
@@ -778,63 +787,63 @@
 55,51,95,81 | EXIT | 出口 | w:900
 
 [TEX/GOTY/DOORMAT.DTX]
-12.6,32,87.6,63.4 | WELCOME | 欢迎 | w:900 track:0.3 c:6e4a34 ink:5a3826,6e4a34 it:42 all d:0.08 net like
+12.6,32,87.6,63.4 | WELCOME | 欢迎 | w:900 track:0.3 c:6e4a34 ink:5a3826,6e4a34 all like it:42 d:0.2 net solid palette
 
 [TEX/GOTY/DROPWARNING.DTX]
-8,3,90,45 | WARNING! | 警告！ | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush d:0.1 bold:0.022 z:1.2 track:0.25
-3,46,95,96 | STEEP DROP-OFF/AHEAD! | 前方有/陡坡！ | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush d:0.1 bold:0.024 z:1.08 track:0.15
+8,3,90,45 | WARNING! | 警告！ | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush d:0.1 bold:0.022 track:0.25 chip:0.2 z:1 dy:0.06
+3,46,95,96 | STEEP DROP-OFF/AHEAD! | 前方有/陡坡！ | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush d:0.1 bold:0.024 track:0.15 z:0.95 dy:-0.05
 
 [TEX/GOTY/FALLINGROCKS.DTX]
-7,3,92,44 | WARNING! | 警告！ | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush d:0.1 bold:0.022 z:1.2 track:0.25
-5,43,97,96 | WATCH FOR/FALLING ROCKS! | 小心/落石！ | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush d:0.1 bold:0.024 z:1.08 track:0.15
+7,3,92,44 | WARNING! | 警告！ | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush d:0.1 bold:0.022 track:0.25 chip:0.2 z:1 dy:0.06
+5,43,97,96 | WATCH FOR/FALLING ROCKS! | 小心/落石！ | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush d:0.1 bold:0.024 track:0.15 z:0.95 dy:-0.05
 
 [TEX/GOTY/LAVAWARNING.DTX]
-7,3,92,45 | WARNING! | 警告！ | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush d:0.1 bold:0.022 z:1.2 track:0.25
-10,46,88,97 | MOLTEN LAVA/AHEAD! | 前方有/熔岩！ | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush d:0.1 bold:0.024 z:1.08 track:0.15
+7,3,92,45 | WARNING! | 警告！ | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush d:0.1 bold:0.022 track:0.25 chip:0.2 z:1 dy:0.06
+10,46,88,97 | MOLTEN LAVA/AHEAD! | 前方有/熔岩！ | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush d:0.1 bold:0.024 track:0.15 z:0.95 dy:-0.05
 
 [TEX/GOTY/LOUNGE.DTX]
-19,22,84,80 | LOUNGE | 休息室 | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush bold:0.022 track:0.1 d:0.07 s:0c0604,0.03,0.045,0.015,0.85
+19,22,84,80 | LOUNGE | 休息室 | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush bold:0.022 track:0.1 d:0.07 s:0c0604,0.03,0.045,0.015,0.85 chip:0.2
 
 [TEX/GOTY/OFFICEHRS.DTX]
-23,5,77,42 | OFFICE | 办公室 | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush bold:0.022 track:0.1 d:0.07 s:0c0604,0.03,0.045,0.015,0.85
+23,5,77,42 | OFFICE | 办公室 | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush bold:0.022 track:0.1 d:0.07 s:0c0604,0.03,0.045,0.015,0.85 chip:0.2
 20,45,80,73 | HOURS: 8AM-2PM | 8点至14点 | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush bold:0.024 d:0.07 s:0c0604,0.03,0.045,0.015,0.85
 29,75,70,98 | MON-SAT | 周一至周六 | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush bold:0.024 d:0.07 s:0c0604,0.03,0.045,0.015,0.85
 
 [TEX/GOTY/ROOMS.DTX]
-21,14,62,52 | ROOMS | 房间 | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush bold:0.022 track:0.1 d:0.07 s:0c0604,0.03,0.045,0.015,0.85
+21,14,62,52 | ROOMS | 房间 | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush bold:0.022 track:0.1 s:0c0604,0.03,0.045,0.015,0.85 d:0.14
 
 [TEX/GOTY/STAFF.DTX]
-23,6,79,92 | STAFF/ONLY! | 员工/专用！ | ink:ffffff it:150 all grow:0.03 net like:0.5 soft:0.008 c:f8f5f0 f:brush bold:0.022 track:0.1 d:0.07 s:0c0604,0.03,0.045,0.015,0.85
+23,6,79,92 | STAFF/ONLY! | 员工/专用！ | ink:ffffff all like:0.5 soft:0.008 c:f8f5f0 f:brush bold:0.022 track:0.1 s:0c0604,0.03,0.045,0.015,0.85 chip:0.2 it:110 grow:0 net d:0.06 shape:16.9,64.9,18.1,66.1,19.3,67.5,20.4,69.0,21.5,70.6,22.5,72.4,23.4,74.1,24.3,75.9,25.1,77.6,25.9,79.4,26.6,81.0,27.3,82.4,27.9,83.7,28.6,84.8,29.2,85.6,29.7,86.1,30.2,86.3,30.8,86.2,31.2,85.8,31.7,85.3,32.1,84.5,32.4,83.5,32.8,82.2,33.1,80.8,33.3,79.0,33.5,77.0,33.6,75.0,33.7,73.0,33.7,71.0,33.6,69.0,33.5,67.2,33.3,65.6,33.1,64.1,32.9,62.9,32.6,61.8,32.3,60.8,31.9,60.1,31.6,59.4,31.1,58.9,30.6,58.4,30.1,58.1,29.4,57.8,29.0,57.4,28.7,57.1,28.6,56.7,28.7,56.2,28.9,55.9,29.1,55.6,29.4,55.3,29.9,55.2,30.3,55.0,30.9,54.9,31.4,54.9,32.1,54.8,32.8,54.9,33.6,54.9,34.5,55.1,35.5,55.2,36.4,55.5,37.3,55.7,38.1,56.1,38.9,56.4,39.6,57.0,40.4,57.8,41.1,58.9,41.9,60.1,42.6,61.5,43.4,63.0,44.1,64.6,44.9,66.4,45.6,68.2,46.4,70.1,47.1,72.0,47.9,74.0,48.6,75.9,49.3,77.6,49.9,79.2,50.6,80.8,51.2,82.1,51.7,83.2,52.2,84.1,52.8,84.9,53.3,85.4,53.8,85.7,54.4,85.8,55.1,85.7,55.6,85.3,56.2,84.7,56.7,83.8,57.1,82.7,57.5,81.3,57.8,79.6,58.1,77.6,58.2,75.4,58.4,73.1,58.4,70.9,58.4,68.6,58.3,66.4,58.2,64.3,58.0,62.4,57.8,60.8,57.4,59.2,57.1,57.9,56.7,56.7,56.2,55.7,55.8,54.8,55.1,54.1,54.4,53.5,53.5,53.0,52.5,52.7,51.8,52.3,51.3,51.9,51.2,51.5,51.2,51.0,51.5,50.6,51.8,50.2,52.2,50.0,52.7,49.7,53.3,49.6,54.0,49.5,54.8,49.5,55.7,49.5,56.5,49.7,57.3,49.9,58.1,50.3,58.9,50.8,59.6,51.5,60.4,52.4,61.1,53.6,61.9,54.9,62.6,56.5,63.4,58.2,64.1,60.0,64.9,62.0,65.6,64.0,66.4,66.0,67.1,68.0,67.9,70.0,68.6,71.9,69.3,73.6,69.9,75.2,70.6,76.8,71.2,78.1,71.7,79.2,72.2,80.1,72.8,80.9,73.3,81.4,73.8,81.7,74.4,81.8,75.1,81.7,75.7,81.4,76.2,80.9,76.8,80.2,77.2,79.3,77.7,78.2,78.1,76.7,78.4,75.0,78.6,73.0,78.8,71.0,78.9,69.0,79.0,67.0,79.0,65.0,78.9,63.1,78.8,61.4,78.6,59.8,78.4,58.2,78.1,56.9,77.8,55.8,77.4,54.9,77.1,54.1,76.5,53.5,75.8,53.0,75.0,52.6,74.0,52.2,73.3,51.9,72.8,51.5,72.7,51.1,72.8,50.7,73.0,50.3,73.3,50.0,73.7,49.7,74.2,49.6,74.8,49.4,75.4,49.4,76.1,49.4,76.9,49.4,77.6,49.6,78.2,49.8,78.8,50.1,79.2,50.4,79.7,50.9,80.2,51.5,80.6,52.1,80.9,52.9,81.2,56.3,81.4,62.4,81.5,71.2,81.5,82.8,77.3,91.4,69.0,97.1,56.6,100.0,39.9,100.0,27.5,97.7,19.2,93.1,15.0,86.1,15.0,76.9,15.3,70.2,15.9,66.2
 
 [TEX/LINOLEUM/LN02/LN0060.DTX]
 13,27,87,44 | SECURITY SECTOR | 安全区 | track:0.2
 15,52,86,74 | AQUAMARINE | 海蓝 | w:900
 
 [TEX/LINOLEUM/LN02/LN0062.DTX]
-13,27,87,44 | SECURITY SECTOR | 安全区 | track:0.2 net like
-15,52,86,74 | GOLDENROD | 金菊黄 | net like w:500
+13,27,87,44 | SECURITY SECTOR | 安全区 | track:0.2 net like:2.2
+15,52,86,74 | GOLDENROD | 金菊黄 | net w:500 like:2.2
 
 [TEX/LINOLEUM/LN02/LN0064.DTX]
-13,27,87,44 | SECURITY SECTOR | 安全区 | track:0.2 net like
-15,52,86,74 | PERIWINKLE | 长春花蓝 | net like w:500
+13,27,87,44 | SECURITY SECTOR | 安全区 | track:0.2 net like:2.2
+15,52,86,74 | PERIWINKLE | 长春花蓝 | net w:500 like:2.2
 
 [TEX/LINOLEUM/LN02/LN0066.DTX]
-13,27,87,44 | SECURITY SECTOR | 安全区 | track:0.2 net like d:0.3
-15,52,86,74 | RASPBERRY | 覆盆子红 | net like w:500
+13,27,87,44 | SECURITY SECTOR | 安全区 | track:0.2 net d:0.3 like:2.2
+15,52,86,74 | RASPBERRY | 覆盆子红 | net w:500 like:2.2
 
 [TEX/LINOLEUM/LN02/LN0068.DTX]
-13,27,87,44 | SECURITY SECTOR | 安全区 | track:0.2 net like
-15,52,86,74 | CHARTREUSE | 黄绿 | net like w:500
+13,27,87,44 | SECURITY SECTOR | 安全区 | track:0.2 net like:2.2
+15,52,86,74 | CHARTREUSE | 黄绿 | net w:500 like:2.2
 
 [TEX/LINOLEUM/LN02/LN0082.DTX]
-13,27,87,44 | SECURITY SECTOR | 安全区 | track:0.2 net like
-15,52,86,74 | BURNT SIENNA | 赭石 | net like w:500
+13,27,87,44 | SECURITY SECTOR | 安全区 | track:0.2 net like:2.2
+15,52,86,74 | BURNT SIENNA | 赭石 | net w:500 like:2.2
 
 [TEX/LINOLEUM/LN02/LN0079.DTX]
-8,38,92,62 | ZERO G AREA | 零重力区 | net like w:500
+8,38,92,62 | ZERO G AREA | 零重力区 | net w:500 like:2.2
 
 [TEX/LINOLEUM/LN02/LN0084.DTX]
-8,38,93,64 | ESCAPE POD | 逃生舱 | net like w:500
+8,38,93,64 | ESCAPE POD | 逃生舱 | net w:500 like:2.2
 
 [TEX/OBJECTS/OBJ01/OBJ0010.DTX]
 14,37,87,56 | REGINALD AUTO CO. | 雷金纳德汽车公司 | f:serif w:900 ink:0a7a5a all c:0a7a5a net like it:125 d:0.1
@@ -843,8 +852,8 @@
 15,13,86,31 | LATENSCHIEWSTER MOTORS | 拉滕希夫斯特汽车 | f:serif w:900 ink:b01a30 it:85 all c:b01a30 net like
 
 [TEX/OBJECTS/OBJ07/OBJ0337.DTX]
-35,18,95,28 | CHÂTEAU SASHA | 萨沙酒庄 | f:serif w:900 track:0.2 net like d:0.1
-15,63,83,86 | FINE FRENCH TABLE WINE FOR ANY OCCASION! | 法国上等佐餐酒/适合任何场合！ | f:serif net like d:0.1
+35,18,95,28 | CHÂTEAU SASHA | 萨沙酒庄 | f:serif w:900 track:0.2 net like d:0.22 solid
+15,63,83,86 | FINE FRENCH TABLE WINE FOR ANY OCCASION! | 法国上等佐餐酒/适合任何场合！ | f:serif net like d:0.22 solid
 
 [TEX/OBJECTS/OBJ07/OBJ0338.DTX]
 5,10,70,22 | RUNNELS VINYARDS | 鲁内尔酒庄 | f:serif w:900 net like
@@ -891,7 +900,8 @@
 23,36,77,54 | Cigarettes | 香烟 | f:fun c:000000 o:ffffff,0.07 track:0.1 all l net like ink:000000,ffffff it:110 d:0.1
 
 [TEX/OBJECTS/OBJ15/OBJ0723.DTX]
-24,2,78,11 | DETONATION TARGETS | 引爆目标 | w:900 track:0.3 net like
+24,2,78,9.35 | DETONATION TARGETS | 引爆目标 | w:900 track:0.3 net like ink:181818 all grow:0 d:0.12 it:90
+22,9.5,80,10.9 | (globe) |  | keep orig
 
 [TEX/OBJECTS/OBJ15/OBJ0729.DTX]
 49,28,61,34 | Paris | 巴黎 | z:1.4
@@ -940,7 +950,7 @@
 21,83.5,80,99.8 | LOUNGE | | ink:ff40d0,ffa0f0,ff20c0 it:150 all d:0.25 net sharp
 40,59,62,70.5 | (text) | 粉红 | glow:ff20c0 track:0.5 w:600 c:ff58dc keep
 30.5,72,69,83 | (text) | 太空 | glow:ff20c0 track:1.6 w:600 c:ff58dc keep
-21,85,75,96.5 | (text) | 酒廊 | glow:ff20c0 track:2.6 w:600 c:ff58dc keep
+21,85,75,96.5 | (text) | 休息酒廊 | glow:ff20c0 w:600 c:ff58dc keep track:0.55
 
 [TEX/SIGNS/ENGLISH/ESIGN032.DTX, TEX/SIGNS/ENGLISH/ESIGN033.DTX]
 5,19,94,34 | COMMAND MODULE | 指挥舱 | w:500 track:0.3 z:1.2
@@ -952,10 +962,10 @@
 6,15,95,52 | UMBILICUS TO THE TOP SECRET LABS | 通往绝密实验室的/脐带通道 | w:500
 
 [TEX/SIGNS/ENGLISH/ESIGN037.DTX, TEX/SIGNS/ENGLISH/ESIGN038.DTX, TEX/SIGNS/ENGLISH/ESIGN039.DTX, TEX/SIGNS/ENGLISH/ESIGN040.DTX, TEX/SIGNS/ENGLISH/ESIGN041.DTX]
-8,8,31,17 | WELCOME | 欢迎 | w:500 track:0.3 net like
-12,20,29,27 | TO THE | 来到 | w:500 track:0.2 net like
-12,32,27,44.5 | BIG | 大型 | w:500 grow:0.03 net like
-3.5,73,34.5,81 | SPACE STATION | 空间站 | w:500 grow:0.03 track:0.2 net like
+7.5,8,31,17 | WELCOME | 欢迎 | w:500 track:0.3 net like
+11,20,27.5,27 | TO THE | 来到 | w:500 track:0.2 net like
+11.5,32,27,47 | BIG | 大型 | w:500 grow:0.03 net like z:0.8 dy:-0.12 ul
+3.5,73,35,81 | SPACE STATION | 空间站 | w:500 grow:0.03 track:0.2 net like z:1.15
 53,8,95,17 | COMMAND MODULE | 指挥舱 | w:500 track:0.2 net like
 61,26,85,36 | RESEARCH | 研究区 | w:500 track:0.1 net like
 61,45,86,55 | MEZZANINE | 夹层 | w:500 track:0.3 net like
@@ -1033,7 +1043,7 @@
 14.5,23,85,79 | NO FIREARMS BEYOND THIS POINT!!! | 禁止携带枪械/越过此处！！！ | w:900 ink:0a5a30 it:95 all c:0a5a30 z:0.8 net like
 
 [TEX/SIGNS/ENGLISH/ESIGN122.DTX]
-4,15,96,37 | DUMAS LUMBER CO. | 杜马木材公司 | w:900 grow:0.05 net like
+4,15,96,37 | DUMAS LUMBER CO. | 杜马木材公司 | w:900 net like:0 grow:0 ink:141414 it:70 all d:0.04
 52,51,90,75 | CLEAR CUTTING SINCE 1926 | 专业伐木/始于1926年 | net like
 9,86,88,95 | Use more wood! It'll grow back eventually. | 多用木材！反正树还会再长。 | net like
 
@@ -1070,10 +1080,11 @@
 [TEX/TRANS/TRANSFA01/TRFA0018.DTX]
 16,16,65.5,23,65.5,36,16,30.5 | Der Erstaunliche | 了不起的 | f:serif w:900 track:0.2 ink:7a2a90 it:120 all c:7a2a90 grow:0 net like d:0.25
 27,38,56,66 | INGE | 英格 | f:serif w:900 net like d:0.25
-8,58,70,70,70,81,8,68 | Nur eine Nacht! Der beste Oper Sänger! | 仅此一晚！最棒的歌剧演员！ | f:serif w:800 ink:7a2a90 it:130 all c:7a2a90 grow:0 net like d:0.25
+8,58,70,70,70,81,8,68 | Nur eine Nacht! Der beste Oper Sänger! |  | ink:7a2a90 it:130 all grow:0 net d:0.25
+8,61.3,72,74.1,72,81.4,8,68.6 | (bottom line) | 仅此一晚！最棒的歌剧演员！ | f:serif w:800 keep arc:-0.55 track:0.4 soft:0.02 c:6a2088 a:0.9
 
 [TEX/TRANS/TRANSFA01/TRFA0019.DTX]
-12,13,82,30 | Feiern Sie Winter | 欢庆冬日 | f:brush track:0.3 net like ink:2a56a8,4878c0 it:110 all d:0.2
+47,21.5,70,17 | Feiern Sie Winter | 欢庆冬日 | f:brush track:0.3 net like ink:2a56a8,4878c0 it:110 all d:0.2 r:-2.5
 13,29,80,34,80,41,13,36 | Feiern Sie diesen Samstag mit Ihrer Familie | 本周六，与家人一同欢庆 | f:brush net like ink:303030,505050 it:90 all d:0.2
 
 [TEX/CINEFX/02/TYPE00041.DTX]
@@ -1097,9 +1108,9 @@
 68,81,91,94 | NEW YORK | 纽约 | track:0.2 z:1.2 net like d:0.35
 
 [TEX/OBJECTS/OBJ15/OBJ0725.DTX]
-20,11,79,34 | REST IN PEACE | 安息 | f:serif w:900 track:1 net like e
-31,42,66,57 | OUR BELOVED | 我们挚爱的 | f:serif w:700 track:0.2 net like e
-32,64,64,90 | BRUNO | 布鲁诺 | f:serif w:900 track:0.1 net like e
+20,11,79,34 | REST IN PEACE | 安息 | f:serif w:900 track:1 net e like:2
+31,42,66,57 | OUR BELOVED | 我们挚爱的 | f:serif w:700 track:0.2 net e like:2
+32,64,64,90 | BRUNO | 布鲁诺 | f:serif w:900 track:0.1 net e like:2
 
 [TEX/SIGNS/ENGLISH/ESIGN006.DTX, TEX/SIGNS/ENGLISH/ESIGN007.DTX, TEX/SIGNS/ENGLISH/ESIGN008.DTX, TEX/SIGNS/ENGLISH/ESIGN009.DTX]
 3,13,80,88 | OBSERVATION ROOM | 观察室 | w:800 z:0.75 track:0.1
@@ -1177,7 +1188,7 @@
 26,7,75,90 | Schweizer Laden | 瑞士/商店 | f:brush bg:f4e8dc all grow:0 vary:40 c:2a2010
 
 [TEX/SIGNS/INTERNATIONAL/ISIGN070.DTX]
-8,28,93,72 | CONSUL | 领事 | w:500 track:0.8 z:1.15 net like s:000000,0.04,0.06,0.03,0.5
+8,28,93,72 | CONSUL | 领事 | track:0.8 z:1.15 net w:500 c:060402 raise:0.045,0.035,0.6,0.35 soft:0.012 wide:1.35
 
 [TEX/TRANS/TRANSOBJ01/TROBJ0018.DTX]
 40,42,60,71 | VORSICHT | 小心 | w:800 hd

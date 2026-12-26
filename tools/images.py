@@ -263,7 +263,7 @@ def letter_mask(patch: np.ndarray, box: np.ndarray, zone: np.ndarray, blocked: n
         cells = (sample // 24).astype(np.int64)
         keys = cells[:, 0] * 256 + cells[:, 1] * 16 + cells[:, 2]
         values, counts = np.unique(keys, return_counts=True)
-        best = -1.0
+        best, middle = -1.0, np.median(patch.reshape(-1, 3), 0)
         for value in values[counts.argsort()[::-1][:12]]:
             candidate = np.median(sample[keys == value], 0)
             score = 1.6 * (np.abs(inside - candidate).max(-1) < 36).mean() + (np.abs(outside - candidate).max(-1) < 36).mean()
@@ -671,12 +671,17 @@ def text_shape(region: dict, patch: Patch, detail: int) -> np.ndarray:
         xs, ys = np.meshgrid(np.arange(width, dtype=np.float32), np.arange(height, dtype=np.float32))
         u = (xs - width / 2) / (patch.w * detail / 2)
         result = cv2.remap(result, xs, ys - bend * (u * u - 0.5), cv2.INTER_LINEAR)
+    if "bulge" in style:  # tall in the middle and low at both ends, like a lens
+        less, tall = (list(map(float, style["bulge"].split(","))) + [1.0])[:2]
+        xs, ys = np.meshgrid(np.arange(width, dtype=np.float32), np.arange(height, dtype=np.float32))
+        u = np.clip((xs - width / 2) / (patch.w * detail / 2), -1, 1)
+        result = cv2.remap(result, xs, height / 2 + (ys - height / 2) / (tall * (1 - less * u * u)), cv2.INTER_LINEAR)
     region["glyph"] = glyph
     return result
 
 
 def measure(old: np.ndarray, below: np.ndarray, ink: np.ndarray, mask: np.ndarray):
-    """How the original letters lie on the surface: softness of their edges, opacity, and the wear inside them."""
+    """How the original letters lie on the surface: edge softness, opacity, wear, colour and the relief at their edges."""
     towards = ink - below
     cover = np.clip(((old - below) * towards).sum(-1) / np.maximum((towards ** 2).sum(-1), 900), 0, 1.3) * mask
     core = cover > 0.5
@@ -685,14 +690,37 @@ def measure(old: np.ndarray, below: np.ndarray, ink: np.ndarray, mask: np.ndarra
     k = np.ones((3, 3), np.uint8)
     edge = core & ~cv2.erode(core.astype(np.uint8), k).astype(bool)
     sigma = float(((cover > 0.2) & (cover < 0.8)).sum() / max(edge.sum(), 1) / 1.68)
-    inner = cv2.erode(core.astype(np.uint8), k, iterations=max(1, int(round(sigma)))).astype(bool)
-    if inner.sum() < 20:
-        return sigma, float(np.percentile(cover[core], 90)), None
-    level = float(np.median(cover[inner]))
-    _, labels = cv2.distanceTransformWithLabels((~inner).astype(np.uint8), cv2.DIST_L2, 3, labelType=cv2.DIST_LABEL_PIXEL)
+    level = float(min(1.0, np.percentile(cover[core], 85)))
+    # the letters, closed over their worn spots, are where paint once was
+    span = max(1, int(round(0.6 * core.sum() / max(edge.sum(), 1))))  # cracks thinner than a stroke, not the gaps inside letters
+    body = cv2.morphologyEx((cover > 0.3).astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (span * 2 + 1,) * 2)).astype(bool)
+    body &= cv2.dilate(core.astype(np.uint8), k, iterations=span).astype(bool)
+    _, labels = cv2.distanceTransformWithLabels((~body).astype(np.uint8), cv2.DIST_L2, 3, labelType=cv2.DIST_LABEL_PIXEL)
     values = np.zeros(labels.max() + 1, np.float32)
-    values[labels[inner]] = cover[inner] / level
-    return sigma, level, values[labels]
+    reach = max(1, int(round(sigma + 0.5)))  # the soft rim of a letter is not wear
+    peak = cv2.dilate(cover.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (reach * 2 + 1,) * 2))
+    values[labels[body]] = np.clip(peak[body] / level, 0, 1.2)
+    wear = cv2.GaussianBlur(values[labels], (0, 0), 0.6)
+    wear = np.clip((wear - 0.15) / 0.65, 0, 1)  # thin or soft strokes are not wear
+    deep = cover > 0.85 * level
+    tint = np.zeros(old.shape, np.float32)
+    if deep.sum() > 20:
+        _, near = cv2.distanceTransformWithLabels((~deep).astype(np.uint8), cv2.DIST_L2, 3, labelType=cv2.DIST_LABEL_PIXEL)
+        spare = np.zeros((near.max() + 1, 3), np.float32)
+        spare[near[deep]] = (old - ink)[deep]
+        tint = cv2.GaussianBlur(np.clip(spare[near], -50, 50), (0, 0), 1.5)
+    # relief: light left over at the edges once flat paint is taken away
+    flat = below + towards * cover[..., None]
+    rest = cv2.cvtColor((old - flat).astype(np.float32), cv2.COLOR_RGB2GRAY)
+    soft = cv2.GaussianBlur(np.clip(cover, 0, 1).astype(np.float32), (0, 0), max(0.8, sigma))
+    gx, gy = cv2.Sobel(soft, cv2.CV_32F, 1, 0, ksize=3), cv2.Sobel(soft, cv2.CV_32F, 0, 1, ksize=3)
+    band = (np.abs(gx) + np.abs(gy) > 0.05) & (mask > 0)
+    relief = (0.0, 0.0)
+    if band.sum() > 40:
+        system = np.stack([gx[band], gy[band]], 1)
+        answer, *_ = np.linalg.lstsq(system, rest[band], rcond=None)
+        relief = (float(np.clip(answer[0], -120, 120)), float(np.clip(answer[1], -120, 120)))
+    return sigma, level, wear, tint, relief, max(0.8, sigma)
 
 
 def draw_text(region: dict, patch: Patch, below: np.ndarray, ink: np.ndarray, like=None) -> tuple[np.ndarray, np.ndarray]:
@@ -751,20 +779,37 @@ def draw_text(region: dict, patch: Patch, below: np.ndarray, ink: np.ndarray, li
             move = np.float32([[1, 0, sign * depth], [0, 1, sign * depth]])
             shade = cv2.warpAffine(full, move, (full.shape[1], full.shape[0])) * (1 - full)
             put(shrink(shade, glyph * 0.012) * 0.45, np.full(3, value, np.float32))
+    if "raise" in style:  # letters that stand up from the surface: depth,blur,shadow,light. Soft shadow on one side, soft light on the other
+        depth, blur, dark, light = ([float(value) for value in style["raise"].split(",") if value] + [0.04, 0.03, 0.55, 0.35][len([value for value in style["raise"].split(",") if value]):])[:4]
+        for sign, value, amount in ((-1, 255.0, light), (1, 0.0, dark)):
+            move = np.float32([[1, 0, sign * depth * glyph * detail], [0, 1, sign * depth * glyph * detail]])
+            shade = cv2.warpAffine(full, move, (full.shape[1], full.shape[0]))
+            put(shrink(shade, blur * glyph) * amount, below * 0.25 + value * 0.75 if value else below * 0.3)
     layer = shrink(full, soft)
     if "wear" in style:  # let the grain of the surface show through like worn paint
         grain = cv2.cvtColor(below.astype(np.float32), cv2.COLOR_RGB2GRAY)
         grain -= cv2.GaussianBlur(grain, (0, 0), max(1.5, glyph * 0.08))
         grain /= grain.std() + 1.5
         layer = layer * np.clip(1 - float(style["wear"]) * np.clip(np.abs(grain) - 0.6, 0, 2), 0, 1)
-    if like:  # opacity and wear of the original letters
-        layer = layer * min(max(like[1], 0.8), 1.0)
-        if like[2] is not None:
-            layer = layer * np.clip(1 + float(style["like"] or 1) * (like[2] - 1), 0, 1.25)
+    if "chip" in style:  # paint flaked off in patches, the same every build
+        noise = np.random.default_rng(layer.shape[0] * 7919 + layer.shape[1]).random(layer.shape).astype(np.float32)
+        noise = cv2.GaussianBlur(noise, (0, 0), max(1.0, glyph * 0.06))
+        noise = (noise - noise.mean()) / (noise.std() + 1e-6)
+        layer = layer * np.clip((1.9 - float(style["chip"] or 0.5) * 1.3 - noise) * 4 + 0.5, 0, 1)
+    if like:  # opacity, wear and colour of the original letters
+        amount = float(style["like"] or 1)
+        layer = layer * min(max(like[1], 0.7), 1.0)
+        layer = layer * np.clip(1 + min(amount, 1) * (like[2] - 1), 0, 1)
+        if "c2" not in style and "even" not in style:
+            ink = np.clip(ink + min(amount, 1) * like[3], 0, 255)
     if "c2" in style:  # vertical gradient from c to c2
         ramp = np.clip((np.arange(size[1]) - patch.pad) / patch.h, 0, 1)[:, None, None]
         ink = np.float32(colour(style["c"])) * (1 - ramp) + np.float32(colour(style["c2"])) * ramp
     put(layer * strength, ink)
+    if like and "e" not in style and max(abs(like[4][0]), abs(like[4][1])) > 4:  # the same light and dark edges
+        edge = cv2.GaussianBlur(np.clip(layer, 0, 1).astype(np.float32), (0, 0), like[5])
+        light = like[4][0] * cv2.Sobel(edge, cv2.CV_32F, 1, 0, ksize=3) + like[4][1] * cv2.Sobel(edge, cv2.CV_32F, 0, 1, ksize=3)
+        result = np.clip(result + float(style["like"] or 1) * light[..., None], 0, 255)
     if "strike" in style:  # a pen stroke through the word
         ys, xs = np.nonzero(shape > 0.5)
         if len(xs):
@@ -773,6 +818,13 @@ def draw_text(region: dict, patch: Patch, below: np.ndarray, ink: np.ndarray, li
             cv2.line(line, (int(xs.min() - wide * 0.08), int(middle + wide * 0.03)), (int(xs.max() + wide * 0.08), int(middle - wide * 0.03)),
                      1.0, max(1, int(0.07 * glyph * detail)), cv2.LINE_AA)
             put(shrink(line, soft), np.float32(colour(style["strike"])))
+    if "ul" in style:  # a rule under the word, as wide as the word
+        ys, xs = np.nonzero(shape > 0.5)
+        if len(xs):
+            line = np.zeros_like(shape)
+            y = int(ys.max() + 0.14 * glyph * detail)
+            cv2.line(line, (int(xs.min()), y), (int(xs.max()), y), 1.0, max(1, int(0.05 * glyph * detail)), cv2.LINE_AA)
+            put(shrink(line, soft), ink if not style["ul"] else np.float32(colour(style["ul"])))
     if "hollow" in style:
         inner = np.clip(shape - (grow(1 - np.clip(shape, 0, 1), float(style["hollow"]))), 0, 1)
         layer = shrink(inner, soft)[..., None]
@@ -920,16 +972,88 @@ def redraw(image: np.ndarray, regions: list[dict], guide: list | None = None, cl
             DEBUG.update(hole=hole > 0.3)
     if find:
         return places, rgb
+    for region, patch, _, _ in work:
+        if "orig" in region["style"]:  # a line or picture next to the text that the filling took along: put it back
+            rgb = patch.replace(rgb, patch.cut(source), patch.zone(0, 0))
+        if "disc" in region["style"]:  # a round badge that fills the box: every ring of it gets its own colour back, and the gloss on top stays
+            current = patch.cut(rgb)
+            ys, xs = np.mgrid[0:current.shape[0], 0:current.shape[1]].astype(np.float32)
+            far = np.hypot((xs - patch.pad - patch.w / 2) / (patch.w / 2), (ys - patch.pad - patch.h / 2) / (patch.h / 2)) * max(patch.w, patch.h) / 2
+            inside = far <= max(patch.w, patch.h) / 2
+            rings = np.round(far).astype(int)
+            flat = current.copy()
+            for ring in range(rings[inside].max() + 1):
+                where = inside & (rings == ring)
+                if where.any():
+                    flat[where] = np.median(current[where], 0)
+            same = inside & (np.abs(current - flat).max(-1) < 28)
+            gloss = smooth(current - flat, same, max(2.0, max(patch.w, patch.h) * 0.03))
+            rgb = np.clip(patch.replace(rgb, flat + gloss, inside), 0, 255)
+        if "shape" in region["style"]:  # two surfaces meet behind the text: the outline of one of them. That one is continued along its grain, the other keeps its colours
+            points = np.float32(region["style"]["shape"].split(",")).reshape(-1, 2) * (width / 100, height / 100)
+            side = cv2.fillPoly(np.zeros((height, width), np.float32), [np.int32(np.rint(points * 8))], 1.0, cv2.LINE_AA, 3)
+            side = cv2.GaussianBlur(side, (0, 0), height * 0.006) > 0.5
+            wide = hole > 0.3
+            clean = ~cv2.dilate(wide.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+            made = rgb.copy()
+            for x in np.unique(np.nonzero(wide & side)[1]):  # down every column, mirrored at the clean part of the same surface
+                rows = np.nonzero(wide[:, x] & side[:, x])[0]
+                free = np.nonzero(clean[:, x] & side[:, x])[0]
+                if len(free) < 4:
+                    continue
+                below = free[free > rows.max()]
+                run = below if len(below) >= 4 else free
+                run = run[: np.argmax(np.diff(run) > 1) + 1] if (np.diff(run) > 1).any() else run
+                step = (rows.max() - rows) % (2 * len(run))
+                made[rows, x] = rgb[run[np.where(step < len(run), step, 2 * len(run) - 1 - step)], x]
+            current, inside = patch.cut(rgb), patch.cut(wide.astype(np.float32)) > 0.5
+            part = ~patch.cut(side.astype(np.float32), cv2.BORDER_CONSTANT).astype(bool)
+            near = cv2.dilate(inside.astype(np.uint8), np.ones((15, 15), np.uint8)).astype(bool) & ~inside & part
+            if (inside & part).any() and near.sum() > 50:
+                around = current[near]
+                around = around[np.abs(around - np.median(around, 0)).max(-1) < 50]
+                light, tone = around.mean(-1), current.mean(-1)
+                fit = [np.polyfit(light, around[:, channel], 1) for channel in range(3)]
+                mine = tone[inside & part]
+                level = (tone - mine.mean()) / max(1.0, mine.std()) * light.std() + light.mean()
+                other = current[cv2.dilate(inside.astype(np.uint8), np.ones((15, 15), np.uint8)).astype(bool) & ~inside & ~part]
+                if len(other) > 50:  # only where the filling took the colour of the outlined surface
+                    axis = np.median(other, 0) - np.median(around, 0)
+                    wrong = ((current - np.median(around, 0)) @ axis) / max(1.0, float(axis @ axis))
+                    wrong = cv2.GaussianBlur(np.clip((wrong - 0.12) / 0.2, 0, 1).astype(np.float32), (0, 0), 1.5)[..., None]
+                    odd = inside & part & (wrong[..., 0] > 0.5)
+                    if odd.sum() > 20:  # these were filled lighter or darker than their own surface as well
+                        level = (tone - tone[odd].mean()) / max(1.0, tone[odd].std()) * light.std() + light.mean()
+                    made_other = np.dstack([np.polyval(fit[channel], level) for channel in range(3)])
+                    rgb = patch.replace(rgb, current * (1 - wrong) + made_other * wrong, inside & part)
+            share = (cv2.GaussianBlur(side.astype(np.float32), (0, 0), 0.8) * wide)[..., None]
+            rgb = np.clip(rgb * (1 - share) + made * share, 0, 255)
+        if "palette" in region["style"]:  # the filled part may only use the colours of the surface around it
+            current, inside = patch.cut(rgb), patch.cut(hole) > 0.3
+            around = current[~inside]
+            if inside.any() and len(around) > 50:
+                light = around.mean(-1)
+                fit = [np.polyfit(light, around[:, channel], 1) for channel in range(3)]
+                tone = current.mean(-1)
+                rgb = np.clip(patch.replace(rgb, np.dstack([np.polyval(fit[channel], tone) for channel in range(3)]), inside), 0, 255)
     alpha = image[..., 3].copy()
     for number, ((region, patch, _, _), ink) in enumerate(zip(work, inks)):
         if not region["text"].strip():
             continue
         below = patch.cut(rgb)
+        before = rgb
         like = None
-        if "like" in region["style"] and "o" not in region["style"] and holes[number] is not None:
-            like = measure(patch.cut(source), below, ink, holes[number])
+        if "like" in region["style"] and "o" not in region["style"]:
+            where = holes[number] if holes[number] is not None else patch.cut(hole) > 0.3  # a text drawn over several erased ones
+            if where.any():
+                like = measure(patch.cut(source), below, ink, where)
         drawn, covered = draw_text(region, patch, below, ink, like)
         rgb = np.clip(patch.paste(rgb, drawn - below), 0, 255)
+        if "under" in region["style"]:  # something lies over the text between two columns, like a strip of tape
+            left, right, amount = (list(map(float, region["style"]["under"].split(","))) + [0.8])[:3]
+            xs = np.arange(rgb.shape[1], dtype=np.float32) * 100 / rgb.shape[1]
+            band = np.clip(np.minimum(xs - left, right - xs) * rgb.shape[1] / 200 + 0.5, 0, 1)[None, :, None] * amount
+            rgb = rgb * (1 - band) + before * band
         if "alpha" in region["style"]:
             alpha = np.maximum(alpha, patch.paste(np.zeros_like(alpha), covered * 255))
     return np.dstack([rgb, alpha])
