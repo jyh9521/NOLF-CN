@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-- **2.0**：还没有发布下载包，需要按[重建指南](docs/REBUILD.md)自行构建。
+- **2.0**：详见[Releases](https://github.com/jyh9521/NOLF-CN/releases/tag/v2.0)。
 - **1.0**：旧方案的最后一个版本，见 [v1.0 发布页](https://github.com/jyh9521/NOLF-CN/releases/tag/v1.0)和[当时的文档](docs/history/v1.0/)。
 - **支持的游戏**：GOTY 版，或已升级到 1.004 的游戏。启动器会检查 `lithtech.exe`，版本不对会直接提示。
 - **系统**：Windows 10 1903 或更高版本。
