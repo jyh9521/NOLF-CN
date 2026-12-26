@@ -778,7 +778,7 @@
 8,23,65,37 | Through Single Fare. | 全程单程票 | track:0.15 ink:151515 all c:151515 net like it:140 d:0.2
 
 [MENU/SPRTEX/LOADING.DTX]
-9,31,92,76 | Loading | 载入中 | w:900 z:0.85 alpha
+9,31,92,76 | Loading | 载入中 | w:900 z:1.12 bold:0.01 track:0.08 soft:0 window
 
 [TEX/GAMESTER/EXIT2.DTX]
 4,2,45,31 | EXIT | 出口 | w:900

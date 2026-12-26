@@ -1037,6 +1037,8 @@ def redraw(image: np.ndarray, regions: list[dict], guide: list | None = None, cl
                 tone = current.mean(-1)
                 rgb = np.clip(patch.replace(rgb, np.dstack([np.polyval(fit[channel], tone) for channel in range(3)]), inside), 0, 255)
     alpha = image[..., 3].copy()
+    if any("window" in region["style"] for region, _, _, _ in work):
+        alpha[:] = 255  # the letters are holes that show what the game draws behind the image: close the old ones
     for number, ((region, patch, _, _), ink) in enumerate(zip(work, inks)):
         if not region["text"].strip():
             continue
@@ -1056,6 +1058,8 @@ def redraw(image: np.ndarray, regions: list[dict], guide: list | None = None, cl
             rgb = rgb * (1 - band) + before * band
         if "alpha" in region["style"]:
             alpha = np.maximum(alpha, patch.paste(np.zeros_like(alpha), covered * 255))
+        if "window" in region["style"]:
+            alpha = np.clip(alpha - patch.paste(np.zeros_like(alpha), covered * 255), 0, 255)
     return np.dstack([rgb, alpha])
 
 
