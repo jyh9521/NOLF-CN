@@ -1,6 +1,9 @@
 #include <windows.h>
 #pragma code_page(65001)
 
+// The icon is taken from the game at build time
+1 ICON "game.ico"
+
 ENGINE_MANIFEST RCDATA "engine/lithtech.manifest"
 
 1 VERSIONINFO

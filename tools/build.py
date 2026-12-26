@@ -27,7 +27,7 @@ import rez  # noqa: E402
 from images import HD  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-LAUNCHER = "无人永生中文版.exe"
+LAUNCHER = "无人永生.exe"
 RUNTIME = ("D3DIM700.DLL", "SDL2.dll", "dinput.dll")
 
 
@@ -56,6 +56,47 @@ def build_game(tree: Path, toolset: str) -> None:
                             (r"NOLF\ObjectDLL\Object", "Final Release")):
         run(f'msbuild "{tree}\\{project}.vcxproj" "/p:Configuration={config}" /p:Platform=Win32 '
             f'/p:PlatformToolset={toolset} "/p:SolutionDir={tree}\\NOLF\\\\" /m /nologo /v:q /clp:ErrorsOnly', tree)
+
+
+def copy_icon(program: Path, icon: Path) -> None:
+    """Write the first icon of a program as an .ico file, so the launcher can look like the game."""
+    import ctypes
+    import struct
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.LoadLibraryExW.restype = kernel.FindResourceW.restype = kernel.LoadResource.restype = ctypes.c_void_p
+    kernel.LockResource.restype = ctypes.c_void_p
+    kernel.FindResourceW.argtypes = [ctypes.c_void_p] * 3
+    kernel.LoadResource.argtypes = kernel.SizeofResource.argtypes = [ctypes.c_void_p] * 2
+    kernel.LockResource.argtypes = kernel.FreeLibrary.argtypes = [ctypes.c_void_p]
+    kernel.EnumResourceNamesW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+    module = kernel.LoadLibraryExW(str(program), None, 2)  # as data
+    if not module:
+        raise RuntimeError(f"cannot open {program}")
+
+    def read(kind: int, name: int) -> bytes:
+        found = kernel.FindResourceW(module, name, kind)
+        if not found:
+            raise RuntimeError(f"{program} has no icon")
+        return ctypes.string_at(kernel.LockResource(kernel.LoadResource(module, found)), kernel.SizeofResource(module, found))
+
+    try:
+        groups = []
+        callback = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(
+            lambda _module, _kind, name, _param: groups.append(name) or 1)
+        kernel.EnumResourceNamesW(module, 14, callback, None)
+        group = read(14, min(groups)) if groups else b""
+        if len(group) < 6:
+            raise RuntimeError(f"{program} has no icon")
+        count = struct.unpack_from("<H", group, 4)[0]
+        entries = [struct.unpack_from("<12sH", group, 6 + 14 * index) for index in range(count)]
+        pictures = [read(3, number) for _, number in entries]
+    finally:
+        kernel.FreeLibrary(module)
+    offset, head = 6 + 16 * count, bytearray(group[:6])
+    for (entry, _), picture in zip(entries, pictures):
+        head += entry + struct.pack("<I", offset)
+        offset += len(picture)
+    icon.write_bytes(bytes(head) + b"".join(pictures))
 
 
 def make_images(game: Path, modernizer: Path, folder: Path, model: Path) -> list[Path]:
@@ -121,18 +162,21 @@ def main() -> int:
         if len(images) > 1:
             rez.create(images[1], package / "NOLF_CN_HD.REZ")
 
-        run(f'rc /nologo /fo "{work}\\launcher.res" launcher.rc && '
+        copy_icon(args.game / "lithtech.exe", work / "game.ico")
+        run(f'rc /nologo /i "{work}" /fo "{work}\\launcher.res" launcher.rc && '
             f'cl /nologo /utf-8 /std:c++17 /W4 /EHsc /O2 /MT /DUNICODE /Fo"{work}\\\\" /Fe"{output}\\{LAUNCHER}" '
             f'launcher.cpp "{work}\\launcher.res" /link /SUBSYSTEM:WINDOWS', ROOT / "src")
 
     shutil.copyfile(modernizer, package / "MODERNIZER.REZ")
     for name in RUNTIME:
         shutil.copyfile(runtime / name, package / name)
+    (output / "无人永生中文版.exe").unlink(missing_ok=True)
     shutil.copyfile(ROOT / "docs/安装说明.txt", output / "无人永生中文版说明.txt")
     shutil.copytree(ROOT / "licenses", package / "licenses", dirs_exist_ok=True)
 
     if args.install:
         shutil.copytree(output, args.game, dirs_exist_ok=True)
+        (args.game / "无人永生中文版.exe").unlink(missing_ok=True)  # the name before 2.0 was released
         # The launcher makes a new copy of the engine on the next start
         (args.game / "NOLF_CN/lithtech.exe").unlink(missing_ok=True)
         print(f"installed to {args.game}")
