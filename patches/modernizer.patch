@@ -775,6 +775,68 @@ index 0d62730..0092db6 100644
  
      if (pFont == LTNULL)
  		pFont = GetDefaultFont();
+diff --git a/NOLF/ClientShellDLL/CMoveMgr.cpp b/NOLF/ClientShellDLL/CMoveMgr.cpp
+index 9cbcdb7..fa9efd6 100644
+--- a/NOLF/ClientShellDLL/CMoveMgr.cpp
++++ b/NOLF/ClientShellDLL/CMoveMgr.cpp
+@@ -117,15 +117,26 @@ CMoveMgr::CMoveMgr()
+ 	// Always have this...
+ 	m_pVehicleMgr = debug_new(CVehicleMgr);
+ 
+-	// Init this boy
++	InitWorldData();
++}
++
++// Forget what we were standing on: the object is only valid in its own world
++void CMoveMgr::ClearLastStandingOn()
++{
+ 	m_LastStandingOnInfo.m_hObject = LTNULL;
+ 	m_LastStandingOnInfo.m_hPoly = LTNULL;
+ 	m_LastStandingOnInfo.m_Plane = {};
+ 	m_LastStandingOnInfo.m_vStopVel = { 0,0,0 };
+ 
+ 	m_nLastStandingOnFrameCounter = 0;
++}
+ 
+-	InitWorldData();
++void CMoveMgr::OnObjectRemove(HLOCALOBJ hObj)
++{
++	if (hObj && hObj == m_LastStandingOnInfo.m_hObject)
++	{
++		ClearLastStandingOn();
++	}
+ }
+ 
+ // ----------------------------------------------------------------------- //
+@@ -216,6 +227,7 @@ LTBOOL CMoveMgr::Init()
+ void CMoveMgr::InitWorldData()
+ {
+ 	m_pVehicleMgr->InitWorldData();
++	ClearLastStandingOn();
+ 
+ 	m_dwControlFlags		= 0;
+ 	m_dwLastControlFlags	= 0;
+@@ -312,6 +324,7 @@ void CMoveMgr::TermLevel()
+ 	dl_TieOff(&m_Pushers);
+ 
+ 	m_pVehicleMgr->TermLevel();
++	ClearLastStandingOn();
+ 
+ 	TurnOffZipCord();
+ }
+diff --git a/NOLF/ClientShellDLL/CMoveMgr.h b/NOLF/ClientShellDLL/CMoveMgr.h
+index 00e1cc2..e18e01d 100644
+--- a/NOLF/ClientShellDLL/CMoveMgr.h
++++ b/NOLF/ClientShellDLL/CMoveMgr.h
+@@ -67,6 +67,8 @@ class CMoveMgr
+ 
+ 	void		OnEnterWorld();
+ 	void		OnExitWorld();
++	void		OnObjectRemove(HLOCALOBJ hObj);
++	void		ClearLastStandingOn();
+ 
+ 	void		Save(HMESSAGEWRITE hWrite);
+ 	void		Load(HMESSAGEREAD hRead);
 diff --git a/NOLF/ClientShellDLL/ClientShellDLL.vcxproj b/NOLF/ClientShellDLL/ClientShellDLL.vcxproj
 index 3ed9b03..94d3b6b 100644
 --- a/NOLF/ClientShellDLL/ClientShellDLL.vcxproj
@@ -2102,6 +2164,20 @@ index ec3b405..e4308f9 100644
  
  
  };
+diff --git a/NOLF/ClientShellDLL/FolderViewInventory.cpp b/NOLF/ClientShellDLL/FolderViewInventory.cpp
+index 22bdb32..c9a3045 100644
+--- a/NOLF/ClientShellDLL/FolderViewInventory.cpp
++++ b/NOLF/ClientShellDLL/FolderViewInventory.cpp
+@@ -60,6 +60,9 @@ LTBOOL CFolderViewInventory::Build()
+ 
+     LTBOOL success = CBaseSelectionFolder::Build();
+ 
++	// The photo covered the end of the first name in the list
++	m_PhotoPos = g_pLayoutMgr->GetPhotoPos((eFolderID)m_nFolderID);
++	m_PhotoPos.y -= 10;
+ 
+ 	return success;
+ 
 diff --git a/NOLF/ClientShellDLL/FolderWeaponControls.cpp b/NOLF/ClientShellDLL/FolderWeaponControls.cpp
 index 9e1dd42..49a0c8c 100644
 --- a/NOLF/ClientShellDLL/FolderWeaponControls.cpp
@@ -2158,7 +2234,7 @@ index 9e1dd42..49a0c8c 100644
  	}
  }
 diff --git a/NOLF/ClientShellDLL/GameClientShell.cpp b/NOLF/ClientShellDLL/GameClientShell.cpp
-index af86183..3f79365 100644
+index af86183..3970aaa 100644
 --- a/NOLF/ClientShellDLL/GameClientShell.cpp
 +++ b/NOLF/ClientShellDLL/GameClientShell.cpp
 @@ -12,6 +12,7 @@
@@ -2373,7 +2449,15 @@ index af86183..3f79365 100644
  
  	if (m_bZoomingIn)
  	{
-@@ -8741,6 +8789,9 @@ LRESULT CALLBACK HookedWindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
+@@ -6226,6 +6274,7 @@ void CGameClientShell::OnObjectRemove(HLOCALOBJ hObj)
+ {
+ 	if (!hObj) return;
+ 
++	m_MoveMgr.OnObjectRemove(hObj);
+ 	m_sfxMgr.RemoveSpecialFX(hObj);
+ }
+ 
+@@ -8741,6 +8790,9 @@ LRESULT CALLBACK HookedWindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
  		return 0;
  	}
  
@@ -2383,7 +2467,7 @@ index af86183..3f79365 100644
  	switch(uMsg)
  	{
  		HANDLE_MSG(hWnd, WM_LBUTTONUP, CGameClientShell::OnLButtonUp);
-@@ -8765,7 +8816,7 @@ void CGameClientShell::OnChar(HWND hWnd, char c, int rep)
+@@ -8765,7 +8817,7 @@ void CGameClientShell::OnChar(HWND hWnd, char c, int rep)
  
  void CGameClientShell::OnLButtonUp(HWND hWnd, int x, int y, UINT keyFlags)
  {
@@ -2392,7 +2476,7 @@ index af86183..3f79365 100644
  }
  
  void CGameClientShell::OnLButtonDown(HWND hwnd, BOOL fDoubleClick, int x, int y, UINT keyFlags)
-@@ -8782,34 +8833,34 @@ void CGameClientShell::OnLButtonDown(HWND hwnd, BOOL fDoubleClick, int x, int y,
+@@ -8782,34 +8834,34 @@ void CGameClientShell::OnLButtonDown(HWND hwnd, BOOL fDoubleClick, int x, int y,
  		g_tmrDblClick.Start(.5);
  	}*/
  
@@ -2433,7 +2517,7 @@ index af86183..3f79365 100644
  }
  
  BOOL OnSetCursor(HWND hwnd, HWND hwndCursor, UINT codeHitTest, UINT msg)
-@@ -8882,6 +8933,14 @@ BOOL HookWindow()
+@@ -8882,6 +8934,14 @@ BOOL HookWindow()
  		ClipCursor(&wndRect);
  	}
  
@@ -2448,6 +2532,32 @@ index af86183..3f79365 100644
  	g_SDLWindow = SDL_CreateWindowFrom(g_hMainWnd);
  
  	if(g_SDLWindow) {
+@@ -8913,18 +8973,19 @@ BOOL HookWindow()
+ 
+ void UnhookWindow()
+ {
++	// SDL puts back the procedure it found, which is ours, so it has to let go of the window first.
++	// Otherwise the window calls into this DLL after it is unloaded.
++	if(g_SDLWindow) {
++		SDL_DestroyWindow(g_SDLWindow);
++		g_SDLWindow = NULL;
++	}
++
+ 	if(g_pfnMainWndProc && g_hMainWnd)
+ 	{
+ 		SetWindowLong(g_hMainWnd, GWL_WNDPROC, (LONG)g_pfnMainWndProc);
+ 		g_hMainWnd = 0;
+ 		g_pfnMainWndProc = NULL;
+ 	}
+-
+-	// Kill the window!
+-	if(g_SDLWindow) {
+-		SDL_DestroyWindow(g_SDLWindow);
+-		g_SDLWindow = NULL;
+-	}
+ }
+ 
+ // --------------------------------------------------------------------------- //
 diff --git a/NOLF/ClientShellDLL/GameClientShell.h b/NOLF/ClientShellDLL/GameClientShell.h
 index c9d4ec0..95cc962 100644
 --- a/NOLF/ClientShellDLL/GameClientShell.h
@@ -5007,10 +5117,51 @@ index 1b89cd0..bcfe1d5 100644
  
  	switch (eWaveType)
 diff --git a/NOLF/ObjectDLL/MusicMgr.cpp b/NOLF/ObjectDLL/MusicMgr.cpp
-index 0ac9dc0..a4fa994 100644
+index 0ac9dc0..91939f5 100644
 --- a/NOLF/ObjectDLL/MusicMgr.cpp
 +++ b/NOLF/ObjectDLL/MusicMgr.cpp
-@@ -224,7 +224,7 @@ void CMusicMgr::Update()
+@@ -13,10 +13,16 @@ class CMusicButeMgr : public CGameButeMgr
+ 
+         LTBOOL	Init(ILTCSBase *pInterface, const char* szAttributeFile = "Attributes\\Music.txt")
+ 		{
+-			return Parse(pInterface, szAttributeFile);
++			// Parsing the file a second time fails, which left every level after the first without moods
++			if (!m_bParsed) m_bParsed = Parse(pInterface, szAttributeFile);
++			return m_bParsed;
+ 		}
+ 
+ 		CButeMgr* GetButeMgr() { return &m_buteMgr; }
++
++	private :
++
++		LTBOOL	m_bParsed = LTFALSE;
+ };
+ 
+ static CMusicButeMgr s_MusicButeMgr;
+@@ -146,8 +152,7 @@ void CMusicMgr::Init(const char* szMusicControlFile)
+ 
+ void CMusicMgr::Term()
+ {
+-	if ( !m_bInitialized ) return;
+-
++	// Also when Init() was never called: a restored game sets the moods without it
+ 	m_bLockedMood = LTFALSE;
+ 	m_bLockedEvent = LTFALSE;
+ 	m_bRestoreMusicIntensity = LTFALSE;
+@@ -157,6 +162,12 @@ void CMusicMgr::Term()
+ 	for ( uint32 iMood = 0 ; iMood < kNumMoods ; ++iMood )
+ 	{
+ 		m_afMoods[iMood] = 0.0f;
++		m_acMoods[iMood] = 0;
++	}
++
++	for ( uint32 iEvent = 0 ; iEvent < kNumEvents ; ++iEvent )
++	{
++		m_acEvents[iEvent] = 0;
+ 	}
+ 
+ 	m_bInitialized = LTFALSE;
+@@ -224,7 +235,7 @@ void CMusicMgr::Update()
  
  	for ( int32 iMood = kNumMoods-1 ; iMood >= 0 ; --iMood )
  	{
@@ -5019,7 +5170,7 @@ index 0ac9dc0..a4fa994 100644
  		{
  			if ( m_eLastMood == iMood )
  			{
-@@ -237,6 +237,17 @@ void CMusicMgr::Update()
+@@ -237,6 +248,17 @@ void CMusicMgr::Update()
  #endif
  				char szMusic[128];
  				uint32 iLevel = GetRandom(0, m_acMoods[iMood]-1);
