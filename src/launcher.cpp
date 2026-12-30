@@ -125,13 +125,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR arguments, int) {
         rez += pack;
         return true;
     };
-    const bool hd = addPack(kX4, ARRAYSIZE(kX4)) || addPack(kX2, ARRAYSIZE(kX2));
+    const bool x4 = addPack(kX4, ARRAYSIZE(kX4));
+    const bool x2 = !x4 && addPack(kX2, ARRAYSIZE(kX2));
     for (const wchar_t* name : kChinese) {
         if (!Exists(root + name)) return Fail(std::wstring(L"缺少汉化文件 ") + name + L"，请重新安装。");
         rez += std::wstring(L" -rez ") + name;
     }
-    // The Chinese images for the texture pack are an optional download that goes next to the pack
-    if (hd && Exists(root + L"Custom\\NOLF_CN_HD.REZ")) rez += L" -rez Custom\\NOLF_CN_HD.REZ";
+    // Level surfaces are mapped in texture pixels, and every texture pack brings levels for its own size.
+    // The Chinese images must match the levels in use.  Those for X4 are an optional download that goes
+    // next to the pack; without it the images of the pack stay as they are.
+    const wchar_t* const images = x4 ? L"Custom\\NOLF_CN_HD.REZ" : x2 ? L"NOLF_CN\\NOLF_CN_TEX2.REZ" : L"NOLF_CN\\NOLF_CN_TEX.REZ";
+    if (Exists(root + images)) rez += std::wstring(L" -rez ") + images;
+    else if (!x4) return Fail(std::wstring(L"缺少汉化文件 ") + images + L"，请重新安装。");
 
     const std::wstring engine = root + L"NOLF_CN\\lithtech.exe";
     std::wstring error;

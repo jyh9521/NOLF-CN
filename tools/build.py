@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import rez  # noqa: E402
-from images import HD  # noqa: E402
+from images import HD, fit_worlds  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 LAUNCHER = "无人永生.exe"
@@ -158,6 +158,14 @@ def main() -> int:
         subprocess.run([sys.executable, ROOT / "tools/cres_strings.py", "import", work / "CRES.DLL",
                         ROOT / "translations/NOLF_en_zh.tsv", content / "CRES.DLL"], check=True)
         shutil.copytree(images[0], content, dirs_exist_ok=True)
+        # The images on level surfaces must have the size the levels were made for: the original size
+        # for the game itself, twice that for the X2 pack. The launcher picks one of the two.
+        double, single = work / "tex2", work / "tex"
+        double.mkdir()
+        shutil.move(content / "TEX", double / "TEX")
+        print(f"{fit_worlds(args.game.resolve(), [modernizer], double, single)} level images")
+        rez.create(single, package / "NOLF_CN_TEX.REZ")
+        rez.create(double, package / "NOLF_CN_TEX2.REZ")
         rez.create(content, package / "NOLF_CN.REZ")
         (package / "NOLF_CN_HD.REZ").unlink(missing_ok=True)  # where it was before it became optional
         if len(images) > 1:

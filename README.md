@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-- **2.0.1**：详见[Releases](https://github.com/jyh9521/NOLF-CN/releases)。修正了退出时的崩溃、换关和读档后没有音乐等问题。
+- **2.0.2**：详见[Releases](https://github.com/jyh9521/NOLF-CN/releases)。修正了没装高清贴图包时，场景里的中文图片被放大、只露出一角的问题。
 - **1.0**：旧方案的最后一个版本，见 [v1.0 发布页](https://github.com/jyh9521/NOLF-CN/releases/tag/v1.0)和[当时的文档](docs/history/v1.0/)。
 - **支持的游戏**：GOTY 版，或已升级到 1.004 的游戏。启动器会检查 `lithtech.exe`，版本不对会直接提示。
 - **系统**：Windows 10 1903 或更高版本。
@@ -28,7 +28,7 @@
 
 ## 使用
 
-1. 在 [Releases](https://github.com/jyh9521/NOLF-CN/releases) 下载 `NOLF_CN_2.0.1.7z`，解压后把 `无人永生.exe` 和 `NOLF_CN` 文件夹放进游戏根目录（和 `lithtech.exe` 同级）。
+1. 在 [Releases](https://github.com/jyh9521/NOLF-CN/releases) 下载 `NOLF_CN_2.0.2.7z`，解压后把 `无人永生.exe` 和 `NOLF_CN` 文件夹放进游戏根目录（和 `lithtech.exe` 同级）。
 2. 运行 `无人永生.exe`。
 
 详细说明、已知问题、高清贴图和作弊码见[玩家说明](RELEASE-zh.md)。

@@ -1093,8 +1093,8 @@ def make(name: str, regions: list[dict], place: tuple[Path, int, int], hd: bool,
         picture.save(target, "PCX")
         return name
     image = dtx_read(data)
-    # Small originals are doubled, otherwise the Chinese could not be read. Screen graphics are
-    # drawn pixel by pixel and keep their size.
+    # Small originals are drawn at twice the size, screen graphics are drawn pixel by pixel and keep
+    # theirs. fit_worlds makes the size that the levels of the game need.
     if not hd and not name.startswith(("INTERFACE/", "MENU/", "SPRTEX/")):
         image = np.clip(cv2.resize(image, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC), 0, 255)
     guide = clean = None
@@ -1105,6 +1105,36 @@ def make(name: str, regions: list[dict], place: tuple[Path, int, int], hd: bool,
         guide = [part and [cv2.resize(layer, size, interpolation=cv2.INTER_AREA) for layer in part] for part in places]
     target.write_bytes(dtx_write(data[:164], redraw(image, regions, guide, clean), hd))
     return name
+
+
+def fit_worlds(game: Path, also: list[Path], source: Path, output: Path) -> int:
+    """Bring the doubled TEX images back to the size of the originals.
+
+    The surfaces of a level are mapped in texture pixels, so with the levels of the game an image of
+    another size shows only a part of itself. The texture packs bring their own levels, mapped for
+    the size of their images. Models are mapped from 0 to 1 and can use any size."""
+    files = sources(game, False, also)
+    count = 0
+    for path in sorted((source / "TEX").rglob("*")):
+        if not path.is_file():
+            continue
+        name = path.relative_to(source).as_posix().upper()
+        data = read(files[name])
+        original, drawn = dtx_read(data), dtx_read(path.read_bytes())
+        height, width = original.shape[:2]
+        if drawn.shape[:2] != (height * 2, width * 2):
+            raise ValueError(f"{name}: {drawn.shape[1]}x{drawn.shape[0]} is not twice {width}x{height}")
+        doubled = np.clip(cv2.resize(original, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC), 0, 255)
+        changed = (np.abs(drawn - doubled).max(-1) > 3).astype(np.uint8)
+        changed = cv2.resize(cv2.dilate(changed, np.ones((5, 5), np.uint8)), (width, height), interpolation=cv2.INTER_AREA)
+        changed = cv2.dilate(changed, np.ones((3, 3), np.uint8)) > 0
+        small = cv2.resize(drawn, (width, height), interpolation=cv2.INTER_AREA)
+        target = output / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        # What was not redrawn keeps the exact pixels of the original
+        target.write_bytes(dtx_write(data[:164], np.where(changed[..., None], small, original), False))
+        count += 1
+    return count
 
 
 def use_model(path: Path) -> None:
